@@ -102,7 +102,7 @@ Expected: `package.json`, `vite.config.ts`, `svelte.config.js`, `tsconfig.json`,
 
 ```bash
 npm install
-npm install unified remark-parse remark-gfm remark-math remark-footnote remark-rehype rehype-raw rehype-katex rehype-stringify shiki unist-util-visit hast-util-from-html katex monaco-editor
+npm install unified remark-parse remark-gfm remark-math remark-footnotes remark-rehype rehype-raw rehype-katex rehype-stringify shiki unist-util-visit hast-util-from-html katex monaco-editor
 npm install -D vitest
 ```
 
@@ -706,7 +706,7 @@ import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
-import remarkFootnote from 'remark-footnote';
+import remarkFootnote from 'remark-footnotes';
 import remarkRehype from 'remark-rehype';
 import rehypeRaw from 'rehype-raw';
 import rehypeKatex from 'rehype-katex';
