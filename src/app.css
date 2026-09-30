@@ -14,3 +14,7 @@ html[data-theme='dark'] {
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+/* #app must be a flex column that fills the viewport; its children (toolbar,
+   split panes, status bar) lay out inside it. Without this, the panes size to
+   their content, the page cannot scroll, and Monaco gets a bogus viewport. */
+#app { display: flex; flex-direction: column; height: 100%; min-height: 0; }

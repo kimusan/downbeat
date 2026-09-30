@@ -108,6 +108,8 @@
 />
 
 <style>
-  :global(body) { display: flex; flex-direction: column; overflow: hidden; }
+  /* overflow: hidden keeps the window from page-scrolling; the panes scroll.
+     #app is now the flex column (see app.css), so no flex is needed on body. */
+  :global(body) { overflow: hidden; }
   .error-bar { background: #f8514933; color: #da3633; padding: 6px 12px; font-size: 13px; }
 </style>
