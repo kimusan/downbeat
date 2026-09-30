@@ -420,9 +420,9 @@ Replace `src/App.svelte` with:
 
 <main style="display:flex; flex-direction:column; height:100vh; font-family:sans-serif;">
   <div style="display:flex; gap:8px; padding:8px; align-items:center;">
-    <button on:click={doOpen}>Open</button>
-    <button on:click={doSave} disabled={!dirty && !!path}>Save</button>
-    <button on:click={doSaveAs}>Save As</button>
+    <button onclick={doOpen}>Open</button>
+    <button onclick={doSave} disabled={!dirty && !!path}>Save</button>
+    <button onclick={doSaveAs}>Save As</button>
     {#if path}<span>{dirty ? '• ' : ''}{path}</span>{/if}
   </div>
   {#if error}<div style="color:red; padding:8px;">{error}</div>{/if}
@@ -1215,17 +1215,17 @@ Create `src/lib/ui/Toolbar.svelte`:
 </script>
 
 <div class="toolbar">
-  <button on:click={onOpen}>Open</button>
-  <button on:click={onSave} disabled={!dirty && !!path}>Save</button>
-  <button on:click={onSaveAs}>Save As</button>
+  <button onclick={onOpen}>Open</button>
+  <button onclick={onSave} disabled={!dirty && !!path}>Save</button>
+  <button onclick={onSaveAs}>Save As</button>
   <span class="spacer"></span>
   {#if path}<span class="title" title={path}>{dirty ? '• ' : ''}{fileName}</span>{/if}
   <div class="modes" role="group" aria-label="View mode">
     {#each modes as m}
-      <button class:active={view === m} on:click={() => onView(m)}>{m}</button>
+      <button class:active={view === m} onclick={() => onView(m)}>{m}</button>
     {/each}
   </div>
-  <button class="theme" on:click={() => onTheme(theme === 'dark' ? 'light' : 'dark')}>
+  <button class="theme" onclick={() => onTheme(theme === 'dark' ? 'light' : 'dark')}>
     {theme === 'dark' ? 'light' : 'dark'}
   </button>
 </div>

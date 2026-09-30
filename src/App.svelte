@@ -54,9 +54,9 @@
 
 <main style="display:flex; flex-direction:column; height:100vh; font-family:sans-serif;">
   <div style="display:flex; gap:8px; padding:8px; align-items:center;">
-    <button on:click={doOpen}>Open</button>
-    <button on:click={doSave} disabled={!dirty && !!path}>Save</button>
-    <button on:click={doSaveAs}>Save As</button>
+    <button onclick={doOpen}>Open</button>
+    <button onclick={doSave} disabled={!dirty && !!path}>Save</button>
+    <button onclick={doSaveAs}>Save As</button>
     {#if path}<span>{dirty ? '• ' : ''}{path}</span>{/if}
   </div>
   {#if error}<div style="color:red; padding:8px;">{error}</div>{/if}
