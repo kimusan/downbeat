@@ -10,6 +10,8 @@
   import TabBar from './lib/ui/TabBar.svelte';
   import Toolbar from './lib/ui/Toolbar.svelte';
   import { ask } from '@tauri-apps/plugin-dialog';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { openWindowWithFiles } from './lib/tabs/windows';
   import { countWords, readingTime } from './lib/ui/stats';
   import { loadTheme, saveTheme } from './lib/theme/store';
 
@@ -69,7 +71,17 @@
     if (startupFiles.length > 0) {
       // New window: open just the paths (default view/ratio).
       restored = true;
-      void store.load(startupFiles);
+      void store.load(startupFiles).then(() => {
+        if (!isCoordinator) {
+          void getCurrentWindow().emitTo('main', 'db-windows-ack', {
+            label: myLabel,
+            tabs: store.tabs
+              .filter((t) => t.path)
+              .map((t) => ({ path: t.path as string, view: t.view, ratio: t.ratio })),
+            active: store.active?.path ?? undefined,
+          });
+        }
+      });
       return;
     }
     if (isCoordinator) {
@@ -96,6 +108,19 @@
       restored = true;
     }
   });
+
+  if (isCoordinator) {
+    void getCurrentWindow().listen<{
+      label: string;
+      tabs: { path: string; view: 'split' | 'editor' | 'preview'; ratio: number }[];
+      active?: string;
+    }>('db-windows-ack', async (e) => {
+      const s = await loadSession();
+      s.windows[e.payload.label] = { tabs: e.payload.tabs, active: e.payload.active };
+      await saveSession(s);
+      session = s;
+    });
+  }
 
   async function noteRecent(p: string) {
     if (!p) return;
@@ -170,6 +195,14 @@
 
   async function closeTab(tab: TabModel) { if (tab.dirty) { const ok = await ask('Discard unsaved changes in ' + (tab.path ?? 'Untitled') + '?', { kind: 'warning', okLabel: 'Discard' }); if (!ok) return; } await store.close(tab); scheduleSessionSave(); }
 
+  async function onNewWindow() {
+    const tab = store.active;
+    if (!tab || !tab.path) return;
+    await openWindowWithFiles([tab.path]);
+    await store.close(tab);
+    scheduleSessionSave();
+  }
+
   function onKeyDown(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
       e.preventDefault();
@@ -190,7 +223,7 @@
   onSave={doSave}
   onSaveAs={doSaveAs}
   onNew={() => store.newUntitled()}
-  onNewWindow={() => { /* Task 6 wires this */ }}
+  onNewWindow={onNewWindow}
   onTheme={(t) => { theme = t; void saveTheme(t); }}
   onView={(v) => { if (store.active) { store.active.view = v; scheduleSessionSave(); } }}
 />
