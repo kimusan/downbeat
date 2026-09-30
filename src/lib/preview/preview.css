@@ -1,0 +1,77 @@
+.preview {
+  --preview-fg: #1f2328;
+  --preview-bg: #ffffff;
+  --preview-muted: #656d76;
+  --preview-border: #d0d7de;
+  --preview-code-bg: #f6f8fa;
+  --preview-link: #0969da;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--preview-fg);
+  background: var(--preview-bg);
+  padding: 24px 32px;
+  overflow-wrap: break-word;
+}
+
+html[data-theme='dark'] .preview {
+  --preview-fg: #e6edf3;
+  --preview-bg: #0d1117;
+  --preview-muted: #8b949e;
+  --preview-border: #30363d;
+  --preview-code-bg: #161b22;
+  --preview-link: #58a6ff;
+}
+
+.preview h1, .preview h2 {
+  border-bottom: 1px solid var(--preview-border);
+  padding-bottom: 0.3em;
+}
+.preview h1 { font-size: 2em; margin-top: 0.5em; }
+.preview h2 { font-size: 1.5em; }
+.preview h3 { font-size: 1.25em; }
+.preview h4 { font-size: 1em; }
+.preview a { color: var(--preview-link); text-decoration: none; }
+.preview a:hover { text-decoration: underline; }
+.preview code {
+  background: var(--preview-code-bg);
+  border-radius: 6px;
+  padding: 0.2em 0.4em;
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 85%;
+}
+.preview pre {
+  background: var(--preview-code-bg);
+  border-radius: 6px;
+  padding: 16px;
+  overflow: auto;
+}
+.preview pre code { background: none; padding: 0; font-size: 85%; }
+.preview blockquote {
+  border-left: 4px solid var(--preview-border);
+  color: var(--preview-muted);
+  margin-left: 0;
+  padding-left: 1em;
+}
+.preview table {
+  border-collapse: collapse;
+  display: block;
+  overflow: auto;
+  width: max-content;
+  max-width: 100%;
+}
+.preview th, .preview td {
+  border: 1px solid var(--preview-border);
+  padding: 6px 13px;
+}
+.preview th { background: var(--preview-code-bg); font-weight: 600; }
+.preview tr:nth-child(2n) td { background: var(--preview-code-bg); }
+.preview input[type='checkbox'] { margin-right: 0.5em; }
+.preview img { max-width: 100%; }
+.preview hr { border: none; border-top: 2px solid var(--preview-border); }
+.preview .footnotes {
+  border-top: 1px solid var(--preview-border);
+  margin-top: 3em;
+  font-size: 0.875em;
+  color: var(--preview-muted);
+}
