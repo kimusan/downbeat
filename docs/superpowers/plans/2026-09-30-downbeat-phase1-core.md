@@ -1467,7 +1467,7 @@ Replace `src/App.svelte` with:
 npm run tauri dev
 ```
 
-1. Prepare a file: `printf '# Heading\n\nSome **bold** and ` + '`code`' + `.\n\n```js\nconst x = 1;\n```\n\n$$e = mc^2$$\n' > /tmp/downbeat-test.md`.
+1. Prepare a file (single-quoted; backticks are literal inside single quotes): `printf '# Heading\n\nSome **bold** and `code`.\n\n```js\nconst x = 1;\n```\n\n$$e = mc^2$$\n' > /tmp/downbeat-test.md`.
 2. Click Open, pick `/tmp/downbeat-test.md`. Expected: split view. Left pane Monaco with syntax coloring, right pane GitHub-styled preview with the same content, a highlighted js block, and KaTeX-rendered math.
 3. Type in the editor. Expected: preview updates within ~100ms.
 4. Click the `editor` / `split` / `preview` mode buttons. Expected: panes show/hide accordingly and layout reflows with no console errors.
