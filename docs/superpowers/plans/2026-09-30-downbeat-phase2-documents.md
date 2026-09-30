@@ -244,7 +244,7 @@ Create `src/lib/tabs/tabs.test.ts`. The `TabsStore`/`TabModel` logic is testable
 
 ```ts
 import { test, expect } from 'vitest';
-import { TabsStore } from './TabsStore';
+import { TabsStore } from './TabsStore.svelte';
 
 function makeStore(readFile: (p: string) => Promise<string>) {
   return new TabsStore({ readFile });
@@ -409,7 +409,7 @@ export class TabModel {
 Create `src/lib/tabs/TabsStore.svelte.ts`:
 
 ```ts
-import { TabModel } from './TabModel';
+import { TabModel } from './TabModel.svelte';
 
 export interface TabInfo {
   path: string | null;
@@ -514,7 +514,7 @@ Replace the `<script>` block (through the scroll-sync section) with:
 ```ts
 import { renderMarkdown } from '../preview/pipeline';
 import { setEditorTheme, type EditorTheme } from '../editor/monacoSetup';
-import type { TabModel } from '../tabs/TabModel';
+import type { TabModel } from '../tabs/TabModel.svelte';
 import './preview-bridge.css';
 import { lineAtOffset, topForLine, prepareStamps, type LineStamp } from '../sync/sync';
 import { Range } from 'monaco-editor';
@@ -623,7 +623,7 @@ The template becomes:
 - [ ] **Step 7: Wire App.svelte to TabsStore**
 
 Modify `src/App.svelte`:
-- Add `import { TabsStore } from './lib/tabs/TabsStore';`, `import { readFile } from './lib/doc';` (already imported for `read_file`? it is imported as `readFile`), and keep `writeFile`, `pickFileToOpen`, `pickSavePath`.
+- Add `import { TabsStore } from './lib/tabs/TabsStore.svelte';` (`readFile` is already imported from `./lib/doc`; keep `writeFile`, `pickFileToOpen`, `pickSavePath`).
 - Add `const store = new TabsStore({ readFile });` at component scope (a plain `let`/`const`; the store's internals are runes).
 - Remove the `content`, `savedContent`, `cursor`, `view` state. Replace with derived values from `store.active`:
   - `const active = $derived(store.active);`
@@ -811,7 +811,7 @@ Create `src/lib/ui/TabBar.svelte`:
 
 ```svelte
 <script lang="ts">
-  import type { TabModel } from '../tabs/TabModel';
+  import type { TabModel } from '../tabs/TabModel.svelte';
 
   let {
     tabs,
@@ -924,7 +924,7 @@ let {
 
 In `src/App.svelte`:
 - Add `import TabBar from './lib/ui/TabBar.svelte';` and `import { ask } from '@tauri-apps/plugin-dialog';`
-- Add `async function closeTab(tab: TabModel) { if (tab.dirty) { const ok = await ask('Discard unsaved changes in ' + (tab.path ?? 'Untitled') + '?', { kind: 'warning', okLabel: 'Discard' }); if (!ok) return; } await store.close(tab); }` (import `type TabModel` from `./lib/tabs/TabModel`).
+- Add `async function closeTab(tab: TabModel) { if (tab.dirty) { const ok = await ask('Discard unsaved changes in ' + (tab.path ?? 'Untitled') + '?', { kind: 'warning', okLabel: 'Discard' }); if (!ok) return; } await store.close(tab); }` (import `type TabModel` from `./lib/tabs/TabModel.svelte`).
 - Insert between `<Toolbar .../>` and the split/home block:
 ```svelte
 {#if store.tabs.length > 0}
@@ -1390,7 +1390,7 @@ Create `src/lib/ui/ImagePaste.svelte`:
 ```svelte
 <script lang="ts">
   import { Range } from 'monaco-editor';
-  import type { TabModel } from '../tabs/TabModel';
+  import type { TabModel } from '../tabs/TabModel.svelte';
   import { writeImage } from '../doc';
 
   let { model } = $props<{ model: TabModel | null }>();
