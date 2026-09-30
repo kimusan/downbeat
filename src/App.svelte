@@ -11,6 +11,7 @@
   import Toolbar from './lib/ui/Toolbar.svelte';
   import { ask } from '@tauri-apps/plugin-dialog';
   import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { invoke } from '@tauri-apps/api/core';
   import { openWindowWithFiles } from './lib/tabs/windows';
   import { countWords, readingTime } from './lib/ui/stats';
   import { loadTheme, saveTheme } from './lib/theme/store';
@@ -147,12 +148,42 @@
     }, 400);
   }
 
+  async function watch(p: string) {
+    try { await invoke('watch_file', { path: p }); } catch {}
+  }
+  async function unwatch(p: string) {
+    try { await invoke('unwatch_file', { path: p }); } catch {}
+  }
+
+  // One-time: react to on-disk changes of open documents. A clean tab reloads
+  // from disk; a dirty tab is flagged so the unsaved-changes guard can prompt.
+  $effect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWindow()
+      .listen<{ path: string }>('file-changed', (e) => {
+        if (!active) return;
+        const tab = store.tabs.find((t) => t.path === e.payload.path);
+        if (!tab) return;
+        if (tab.dirty) {
+          tab.isExternal = true;
+          return;
+        }
+        void readFile(e.payload.path)
+          .then((fresh) => tab.setContent(fresh))
+          .catch(() => {});
+      })
+      .then((u) => { if (active) unlisten = u; });
+    return () => { active = false; unlisten?.(); };
+  });
+
   async function openPath(p: string) {
     error = '';
     try {
       await store.open(p);
       await noteRecent(p);
       scheduleSessionSave();
+      void watch(p);
     } catch (e) { error = String(e); }
   }
 
@@ -164,6 +195,7 @@
       await store.open(picked);
       await noteRecent(picked);
       scheduleSessionSave();
+      void watch(picked);
     } catch (e) { error = String(e); }
   }
   async function doSave() {
@@ -190,10 +222,11 @@
       tab.savedContent = tab.content;
       await noteRecent(picked);
       scheduleSessionSave();
+      void watch(picked);
     } catch (e) { error = String(e); }
   }
 
-  async function closeTab(tab: TabModel) { if (tab.dirty) { const ok = await ask('Discard unsaved changes in ' + (tab.path ?? 'Untitled') + '?', { kind: 'warning', okLabel: 'Discard' }); if (!ok) return; } await store.close(tab); scheduleSessionSave(); }
+  async function closeTab(tab: TabModel) { if (tab.dirty) { const ok = await ask('Discard unsaved changes in ' + (tab.path ?? 'Untitled') + '?', { kind: 'warning', okLabel: 'Discard' }); if (!ok) return; } if (tab.path) void unwatch(tab.path); await store.close(tab); scheduleSessionSave(); }
 
   async function onNewWindow() {
     const tab = store.active;
