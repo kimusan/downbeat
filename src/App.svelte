@@ -13,6 +13,11 @@
   import { countWords, readingTime } from './lib/ui/stats';
   import { loadTheme, saveTheme } from './lib/theme/store';
 
+  const params = new URLSearchParams(location.search);
+  const myLabel = params.get('win') ?? 'main';
+  const startupFiles = (params.get('files') ?? '').split(',').filter(Boolean);
+  const isCoordinator = myLabel === 'main';
+
   const store = new TabsStore({ readFile });
 
   let error = $state('');
@@ -55,12 +60,66 @@
     return () => { active = false; };
   });
 
+  // Restore on launch: new windows open their startup files; the coordinator
+  // reopens its last tabs (or the most recent file) once the session loads.
+  let restored = false;
+  $effect(() => {
+    void session;
+    if (restored || !session) return;
+    if (startupFiles.length > 0) {
+      // New window: open just the paths (default view/ratio).
+      restored = true;
+      void store.load(startupFiles);
+      return;
+    }
+    if (isCoordinator) {
+      restored = true;
+      void (async () => {
+        const entry = session!.windows[myLabel];
+        if (entry?.tabs?.length) {
+          for (const wt of entry.tabs) {
+            try {
+              const tab = await store.open(wt.path);
+              tab.view = wt.view;
+              tab.ratio = wt.ratio;
+            } catch { /* skip unreadable files */ }
+          }
+          if (entry.active) {
+            const a = store.tabs.find((t) => t.path === entry.active);
+            if (a) store.setActive(a);
+          }
+        } else if (session!.recent.length > 0) {
+          await store.load([session!.recent[0].path]);
+        }
+      })();
+    } else {
+      restored = true;
+    }
+  });
+
   async function noteRecent(p: string) {
     if (!p) return;
     const s = (await loadSession());
     const updated = addRecent(s, p);
     await saveSession(updated);
     session = updated;
+  }
+
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  function scheduleSessionSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      void (async () => {
+        const s = await loadSession();
+        s.windows[myLabel] = {
+          tabs: store.tabs
+            .filter((t) => t.path)
+            .map((t) => ({ path: t.path as string, view: t.view, ratio: t.ratio })),
+          active: store.active?.path ?? undefined,
+        };
+        await saveSession(s);
+      })();
+    }, 400);
   }
 
   async function openPath(p: string) {
@@ -76,6 +135,7 @@
     try {
       await store.open(picked);
       await noteRecent(picked);
+      scheduleSessionSave();
     } catch (e) { error = String(e); }
   }
   async function doSave() {
@@ -87,6 +147,7 @@
       await writeFile(tab.path, tab.content);
       tab.savedContent = tab.content;
       await noteRecent(tab.path);
+      scheduleSessionSave();
     } catch (e) { error = String(e); }
   }
   async function doSaveAs() {
@@ -100,10 +161,11 @@
       tab.path = picked;
       tab.savedContent = tab.content;
       await noteRecent(picked);
+      scheduleSessionSave();
     } catch (e) { error = String(e); }
   }
 
-  async function closeTab(tab: TabModel) { if (tab.dirty) { const ok = await ask('Discard unsaved changes in ' + (tab.path ?? 'Untitled') + '?', { kind: 'warning', okLabel: 'Discard' }); if (!ok) return; } await store.close(tab); }
+  async function closeTab(tab: TabModel) { if (tab.dirty) { const ok = await ask('Discard unsaved changes in ' + (tab.path ?? 'Untitled') + '?', { kind: 'warning', okLabel: 'Discard' }); if (!ok) return; } await store.close(tab); scheduleSessionSave(); }
 
   function onKeyDown(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
@@ -127,10 +189,10 @@
   onNew={() => store.newUntitled()}
   onNewWindow={() => { /* Task 6 wires this */ }}
   onTheme={(t) => { theme = t; void saveTheme(t); }}
-  onView={(v) => { if (store.active) store.active.view = v; }}
+  onView={(v) => { if (store.active) { store.active.view = v; scheduleSessionSave(); } }}
 />
 {#if store.tabs.length > 0}
-  <TabBar tabs={store.tabs} active={store.active} onActivate={(t) => store.setActive(t)} onClose={closeTab} />
+  <TabBar tabs={store.tabs} active={store.active} onActivate={(t) => { store.setActive(t); scheduleSessionSave(); }} onClose={closeTab} />
 {/if}
 {#if store.tabs.length === 0}
   {#if session}
