@@ -45,8 +45,8 @@ src/lib/preview/pipeline.test.ts # pipeline tests (one per syntax feature)
 src/lib/editor/monacoSetup.ts    # worker wiring + createEditor + options
 src/workers/monaco.ts            # vite worker entry for monaco editor worker
 src/app.css                      # theme CSS custom properties + reset
-src/lib/sync/sync.ts             # pure lineToOffset / offsetToLine math
-src/lib/sync/sync.test.ts        # sync math tests
+src/lib/sync/sync.ts             # pure scroll sync line math
+src/lib/sync/sync.test.ts        # scroll sync math tests
 src/lib/theme/store.ts           # persisted theme preference (tauri-plugin-store)
 src/lib/ui/types.ts              # shared ViewMode type
 src/lib/ui/Toolbar.svelte        # Open, Save, Save As, view mode, theme toggle
@@ -1535,49 +1535,67 @@ and dirty state complete the core shell."
 **Interfaces:**
 - Consumes: `SplitView` from Task 5, the `data-line` attributes from Task 3.
 - Produces:
-  - `lineToOffset(model: LineMap, line: number): number` and `offsetToLine(model: LineMap, offset: number): number` in `sync.ts`, where `LineMap = { lineTops: number[]; totalHeight: number; viewportHeight: number }` is a plain array of top offsets per line. Pure math, no DOM.
-  - `syncFromEditor(editor, preview, content)` behavior implemented inside `SplitView.svelte`.
+  - `lineAtOffset(stamps: LineStamp[], offset: number): number` (px scroll offset → source line) and `topForLine(stamps: LineStamp[], line: number): number` (source line → px top of the block containing it) in `sync.ts`, where `LineStamp = { line: number; top: number }` is one entry per block the preview stamps (the source line the block starts on, and that block's `offsetTop` in px). Pure math, no DOM. These operate on the block stamps the preview actually carries (one per block start, not one per line).
+  - Bidirectional scroll-sync behavior wired inside `SplitView.svelte`: the pane the user scrolls drives the other via the source line.
+
+Monaco API note (verified against the installed monaco-editor): the public API has `getVisibleRanges(): Range[]` (the first range's `startLineNumber` is the line at the top of the viewport) and `revealRangeNearTopIfOutsideViewport(range: IRange)` (places a range near the top, only scrolling if out of view). It has NO `getVisiblePosition()` and NO `revealLineInIfOutsideViewport(line)` — do not use those.
 
 - [ ] **Step 1: Write the failing sync math tests**
+
+The preview stamps one `data-line` per block (the source line the block starts
+on), not one per line. So the pure sync math operates on a list of block
+stamps `{ line, top }` (line = source line the block starts on, top = the
+block's `offsetTop` in px). The two directions need two lookups: given a
+preview scroll offset, find the source line at the top (preview drives
+editor); given a source line, find the top of the block containing it
+(editor drives preview).
 
 Create `src/lib/sync/sync.test.ts`:
 
 ```ts
 import { describe, it, expect } from 'vitest';
-import { lineToOffset, offsetToLine, type LineMap } from './sync';
+import { lineAtOffset, topForLine, type LineStamp } from './sync';
 
-// A model where every line is 22px tall and the document is 100 lines.
-function makeMap(lines = 100, lineHeight = 22, viewport = 220): LineMap {
-  const lineTops = Array.from({ length: lines }, (_, i) => i * lineHeight);
-  return { lineTops, totalHeight: lines * lineHeight, viewportHeight: viewport };
-}
+// Stamps mimic the blocks a preview carries: a block starting at line 1
+// (top 0px), one at line 5 (top 100px), and one at line 9 (top 240px).
+// Blocks appear in source order, so both `line` and `top` ascend.
+const stamps: LineStamp[] = [
+  { line: 1, top: 0 },
+  { line: 5, top: 100 },
+  { line: 9, top: 240 },
+];
 
-describe('lineToOffset', () => {
-  it('maps line 1 to offset 0', () => {
-    expect(lineToOffset(makeMap(), 1)).toBe(0);
+describe('lineAtOffset', () => {
+  it('returns the first block line at the top of the document', () => {
+    expect(lineAtOffset(stamps, 0)).toBe(1);
   });
-  it('maps a mid line to its top offset', () => {
-    expect(lineToOffset(makeMap(), 10)).toBe(198);
+  it('returns the line of the block containing the offset', () => {
+    expect(lineAtOffset(stamps, 50)).toBe(1);   // inside block 1 (0..100)
+    expect(lineAtOffset(stamps, 100)).toBe(5);  // exactly block 5's top
+    expect(lineAtOffset(stamps, 150)).toBe(5);  // inside block 5 (100..240)
+    expect(lineAtOffset(stamps, 240)).toBe(9);  // exactly block 9's top
   });
-  it('clamps to the document bottom for out-of-range lines', () => {
-    const m = makeMap(100, 22, 220);
-    expect(lineToOffset(m, 999)).toBe(m.totalHeight - m.viewportHeight);
+  it('returns the last block line for offsets past the document', () => {
+    expect(lineAtOffset(stamps, 100000)).toBe(9);
+  });
+  it('returns 1 for an empty stamp list', () => {
+    expect(lineAtOffset([], 50)).toBe(1);
   });
 });
 
-describe('offsetToLine', () => {
-  it('maps offset 0 to line 1', () => {
-    expect(offsetToLine(makeMap(), 0)).toBe(1);
+describe('topForLine', () => {
+  it('returns the top of the block containing the line', () => {
+    expect(topForLine(stamps, 1)).toBe(0);
+    expect(topForLine(stamps, 3)).toBe(0);    // line 3 is inside block 1
+    expect(topForLine(stamps, 5)).toBe(100);
+    expect(topForLine(stamps, 7)).toBe(100);  // line 7 is inside block 5
+    expect(topForLine(stamps, 9)).toBe(240);
   });
-  it('maps an offset to the line whose top is at or just above it', () => {
-    // offset 200 is inside the 10th line (top 198, bottom 220)
-    expect(offsetToLine(makeMap(), 200)).toBe(10);
+  it('returns the last matching block top for lines past the last block', () => {
+    expect(topForLine(stamps, 999)).toBe(240);
   });
-  it('clamps to the last line for offsets beyond the document', () => {
-    expect(offsetToLine(makeMap(100), 999999)).toBe(100);
-  });
-  it('returns 1 for negative offsets', () => {
-    expect(offsetToLine(makeMap(), -5)).toBe(1);
+  it('returns 0 for an empty stamp list', () => {
+    expect(topForLine([], 5)).toBe(0);
   });
 });
 ```
@@ -1587,37 +1605,44 @@ describe('offsetToLine', () => {
 Run `npm run test -- src/lib/sync/sync.test.ts`, expect FAIL (module not found). Create `src/lib/sync/sync.ts`:
 
 ```ts
-export interface LineMap {
-  lineTops: number[];
-  totalHeight: number;
-  viewportHeight: number;
+export interface LineStamp {
+  line: number; // source line the block starts on
+  top: number;  // block's offsetTop in px
 }
 
-// Offset (scrollTop) that places the given 1-based line at the viewport top.
-export function lineToOffset(model: LineMap, line: number): number {
-  const top = model.lineTops[line - 1];
-  if (top === undefined) {
-    return Math.max(0, model.totalHeight - model.viewportHeight);
-  }
-  const maxScroll = Math.max(0, model.totalHeight - model.viewportHeight);
-  return Math.min(Math.max(0, top), maxScroll);
-}
-
-// 1-based line whose top is at or just above the given offset.
-export function offsetToLine(model: LineMap, offset: number): number {
-  if (offset <= 0) return 1;
-  const n = model.lineTops.length;
-  if (n === 0) return 1;
-  if (offset >= model.lineTops[n - 1]) return n;
-  // binary search for the last line whose top is <= offset
+// Both lookups find the last stamp whose key is <= target. `lineAtOffset`
+// keys on `top` (a scroll offset falls inside the block whose top is just
+// above it); `topForLine` keys on `line` (a source line lives inside the
+// block that starts on the greatest stamped line at or below it). Stamps are
+// ascending in both fields, so each is a binary search.
+function lastKeyIndex(stamps: LineStamp[], target: number, key: 'top' | 'line'): number {
   let lo = 0;
-  let hi = n - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (model.lineTops[mid] <= offset) lo = mid;
-    else hi = mid - 1;
+  let hi = stamps.length - 1;
+  let ans = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (stamps[mid][key] <= target) {
+      ans = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
   }
-  return lo + 1;
+  return ans;
+}
+
+// Source line at the top of the preview for a given scroll offset.
+export function lineAtOffset(stamps: LineStamp[], offset: number): number {
+  if (stamps.length === 0) return 1;
+  const idx = lastKeyIndex(stamps, offset, 'top');
+  return idx < 0 ? stamps[0].line : stamps[idx].line;
+}
+
+// Top (px) of the block containing the given source line.
+export function topForLine(stamps: LineStamp[], line: number): number {
+  if (stamps.length === 0) return 0;
+  const idx = lastKeyIndex(stamps, line, 'line');
+  return idx < 0 ? stamps[0].top : stamps[idx].top;
 }
 ```
 
@@ -1625,77 +1650,120 @@ Run `npm run test -- src/lib/sync/sync.test.ts`, expect PASS.
 
 - [ ] **Step 3: Wire bidirectional scroll sync into SplitView**
 
-The line at the top of the editor comes from `editor.getVisiblePosition().lineNumber`. The line at the top of the preview is the highest `data-line` block whose `offsetTop` is at or above the preview scroll offset. Add this to `SplitView.svelte` inside `<script lang="ts">`, after the existing `$effect`s:
+Editor→preview: the line at the top of the editor comes from
+`editor.getVisibleRanges()[0].startLineNumber`. The preview's block carrying
+that line is found by `topForLine`, and we scroll the preview to its `top`.
+Preview→editor: the source line at the top of the preview comes from
+`lineAtOffset(previewEl.scrollTop)`, and we reveal that line near the top of
+the editor with `revealRangeNearTopIfOutsideViewport` (scrolls only if the line
+is not already visible, so it does not yank the editor around on every tick).
+
+First, add these two imports at the top of the existing `<script lang="ts">`
+block (the `monaco` namespace is already imported as a type):
+
+```ts
+  import { lineAtOffset, topForLine, type LineStamp } from '../sync/sync';
+  import type { Range } from 'monaco-editor';
+```
+
+Now add this to the script, after the existing `$effect`s:
 
 ```ts
   // --- scroll sync ---
-  // driver is whichever pane the user last scrolled. A programmatic scroll
-  // of the other pane fires a scroll event; we ignore it (via driver) so the
-  // two panes do not chase each other in a loop.
-  let driver: 'none' | 'editor' | 'preview' = 'none';
+  // A transient guard suppresses the scroll event our own programmatic scroll
+  // produces on the other pane, so the panes do not chase each other. It is
+  // deliberately NOT a sticky "last driver" latch: with a latch, the first
+  // editor scroll would set driver='editor' and onPreviewScroll would early-
+  // return forever, permanently disabling preview->editor sync. Clearing the
+  // guard after a short window restores whichever pane the user scrolls next.
+  let editorProgrammatic = false;
+  let previewProgrammatic = false;
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
   const SYNC_DEBOUNCE = 60;
+  const GUARD_MS = 80;
+
+  // Preview block stamps, kept in sync whenever the preview re-renders or the
+  // document loads. Recomputed here (not cached across renders) because block
+  // offsetTops change when content changes.
+  let stamps: LineStamp[] = [];
+
+  function refreshStamps() {
+    if (!previewEl) return;
+    const list: LineStamp[] = [];
+    previewEl.querySelectorAll<HTMLElement>('[data-line]').forEach((el) => {
+      const line = Number(el.dataset.line);
+      if (Number.isFinite(line)) list.push({ line, top: el.offsetTop });
+    });
+    // Defensive: offsetTop and line are both ascending in document order, but
+    // a re-render can race a layout read. Sorting keeps the binary search valid.
+    list.sort((a, b) => (a.line - b.line) || (a.top - b.top));
+    stamps = list;
+  }
+
+  function editorLineAtTop(): number {
+    if (!editor) return 1;
+    const ranges = editor.getVisibleRanges();
+    return ranges.length > 0 ? ranges[0].startLineNumber : 1;
+  }
 
   function clampScrollTop(el: HTMLElement, top: number): number {
     const max = Math.max(0, el.scrollHeight - el.clientHeight);
     return Math.min(Math.max(0, top), max);
   }
 
-  function editorLineAtTop(): number {
-    if (!editor) return 1;
-    return editor.getVisiblePosition()?.lineNumber ?? 1;
-  }
-
   function syncEditorToPreview() {
-    if (driver !== 'editor' || !editor || !previewEl) return;
+    if (!editor || !previewEl) return;
+    refreshStamps();
     const line = editorLineAtTop();
-    const el = previewEl.querySelector<HTMLElement>(`[data-line="${line}"]`);
-    if (el) {
-      previewEl.scrollTop = clampScrollTop(previewEl, el.offsetTop);
-    }
-  }
-
-  function previewLineAtTop(): number {
-    if (!previewEl) return 1;
-    const scrollTop = previewEl.scrollTop;
-    let best = 1;
-    previewEl.querySelectorAll<HTMLElement>('[data-line]').forEach((el) => {
-      const line = Number(el.dataset.line);
-      if (el.offsetTop <= scrollTop + 1) best = Math.max(best, line);
-    });
-    return best;
+    previewProgrammatic = true;
+    previewEl.scrollTop = clampScrollTop(previewEl, topForLine(stamps, line));
+    setTimeout(() => { previewProgrammatic = false; }, GUARD_MS);
   }
 
   function syncPreviewToEditor() {
-    if (driver !== 'preview' || !editor) return;
-    const line = previewLineAtTop();
-    // keep the line at the viewport top without centering it
-    editor.revealLineInIfOutsideViewport(line);
+    if (!editor || !previewEl) return;
+    refreshStamps();
+    const line = lineAtOffset(stamps, previewEl.scrollTop);
+    editorProgrammatic = true;
+    // Reveal near the top only if the line is not already visible.
+    editor.revealRangeNearTopIfOutsideViewport(new Range(line, 1, line, 1));
+    setTimeout(() => { editorProgrammatic = false; }, GUARD_MS);
   }
 
   function onEditorScroll() {
-    driver = 'editor';
+    if (editorProgrammatic) return;
     clearTimeout(syncTimer);
     syncTimer = setTimeout(syncEditorToPreview, SYNC_DEBOUNCE);
   }
 
   function onPreviewScroll() {
-    // If we are currently driving the preview from the editor, this scroll
-    // event is the result of our own programmatic scroll; do not take over.
-    if (driver === 'editor') return;
-    driver = 'preview';
+    if (previewProgrammatic) return;
     clearTimeout(syncTimer);
     syncTimer = setTimeout(syncPreviewToEditor, SYNC_DEBOUNCE);
   }
 ```
 
-Add the editor scroll binding inside the existing editor-creation `$effect`, after `e.focus();` (the editor is created synchronously there, so this is a direct call):
+Add the editor scroll binding inside the existing editor-creation `$effect`,
+right after `e.focus();` (the editor is created synchronously there, so this
+is a direct call). Also dispose the subscription in that effect's cleanup,
+alongside the existing `contentSub.dispose()` / `cursorSub.dispose()`:
 
 ```ts
-    e.onDidScrollChange(onEditorScroll);
+    const scrollSub = e.onDidScrollChange(onEditorScroll);
 ```
 
-And attach the preview scroll listener. Add this `$effect` after the editor-creation effect:
+```ts
+    return () => {
+      contentSub.dispose();
+      cursorSub.dispose();
+      scrollSub.dispose();
+      e.dispose();
+      editor = null;
+    };
+```
+
+Attach the preview scroll listener and the stamp refresh. Add these two
+`$effect`s after the editor-creation effect:
 
 ```ts
   $effect(() => {
@@ -1703,9 +1771,21 @@ And attach the preview scroll listener. Add this `$effect` after the editor-crea
     if (previewEl) previewEl.addEventListener('scroll', onPreviewScroll, { passive: true });
     return () => { previewEl?.removeEventListener('scroll', onPreviewScroll); };
   });
+
+  // Re-read stamps whenever the preview HTML changes (content edits, open, theme).
+  $effect(() => {
+    void previewHtml;
+    refreshStamps();
+  });
 ```
 
-Note: when the view mode is `editor` or `preview` (one pane hidden), scrolling the visible pane is harmless because the hidden pane's sync function early-returns. The `driver` check plus the 60ms debounce is enough to prevent runaway loops; verify in step 4.
+Note: `offsetTop` is measured relative to the nearest positioned ancestor. The
+`.preview` pane is a flex child that scrolls (`overflow-y: auto`), so the stamped
+blocks' `offsetParent` is the pane itself and `el.offsetTop` lines up with
+`previewEl.scrollTop`. When a pane is hidden (view mode `editor` or `preview`),
+its `offsetTop` reads are stale but harmless because the visible pane's sync
+function is the only one the user can trigger. The transient guard plus the 60ms
+debounce prevent feedback loops; verify both directions in step 4.
 
 - [ ] **Step 4: Verify manually**
 
@@ -1724,13 +1804,13 @@ Expected: sync is smooth and bidirectional with no feedback loop.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add -A
+git add src/lib/sync/sync.ts src/lib/sync/sync.test.ts src/lib/ui/SplitView.svelte
 git commit -m "feat: add bidirectional line-for-line scroll sync
 
 The pane the user scrolls drives the other via the source line
-stamped on each preview block. A driver lock plus an 80ms
-debounce prevent feedback loops, and scrolling the driven pane
-takes over control."
+stamped on each preview block. A transient guard plus a 60ms
+debounce prevent feedback loops; either pane can retake control
+on its next scroll."
 ```
 
 ---
