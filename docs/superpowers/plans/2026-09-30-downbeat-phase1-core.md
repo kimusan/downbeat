@@ -1132,39 +1132,40 @@ Create `src/lib/ui/SplitView.svelte`:
   let previewEl = $state<HTMLElement | null>(null);
   let editor = $state<monaco.editor.IStandaloneCodeEditor | null>(null);
   let previewHtml = $state('');
-  let renderInFlight = $state(false);
 
   const previewVisible = $derived(view === 'split' || view === 'preview');
   const editorVisible = $derived(view === 'split' || view === 'editor');
 
-  // Re-render the preview, debounced to ~100ms of quiet typing.
+  // Preview render: bump a sequence, debounce, paint only the newest result.
+  // The sequence check replaces an in-flight guard, which would drop a render
+  // and leave stale HTML on screen after fast typing. previewVisible is a
+  // dep (not just a runtime check) so the preview refreshes when it is shown
+  // again after being hidden in editor-only mode.
+  let renderSeq = 0;
   let renderTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     void content;
     void theme;
+    void previewVisible;
     clearTimeout(renderTimer);
-    renderTimer = setTimeout(() => { void doRender(); }, 100);
+    const seq = ++renderSeq;
+    renderTimer = setTimeout(async () => {
+      if (!previewVisible) return;
+      const html = await renderMarkdown(content, { theme });
+      if (seq === renderSeq) previewHtml = html;
+    }, 100);
     return () => clearTimeout(renderTimer);
   });
 
-  async function doRender() {
-    if (!previewVisible) return;
-    if (renderInFlight) return;
-    renderInFlight = true;
-    try {
-      previewHtml = await renderMarkdown(content, { theme });
-    } finally {
-      renderInFlight = false;
-    }
-  }
-
   $effect(() => { void view; if (editor) editor.layout(); });
 
+  // Create the editor once per editor element. Nothing below reads content or
+  // theme, so typing and theme switches do not tear down and rebuild Monaco;
+  // content and theme are applied by their own effects further down.
   $effect(() => {
     if (!editorEl) return;
-    const e = createEditor(editorEl, theme);
+    const e = createEditor(editorEl, 'light');
     editor = e;
-    e.setValue(content);
     const contentSub = e.onDidChangeModelContent(() => {
       onContentChange(e.getValue());
     });
@@ -1172,7 +1173,6 @@ Create `src/lib/ui/SplitView.svelte`:
       onCursorChange(ev.position.lineNumber, ev.position.column);
     });
     e.focus();
-    void doRender();
     return () => {
       contentSub.dispose();
       cursorSub.dispose();
@@ -1182,6 +1182,7 @@ Create `src/lib/ui/SplitView.svelte`:
   });
 
   // Keep the monaco model in sync when content changes from outside the editor.
+  // Also sets the initial value on mount (runs after the create effect above).
   $effect(() => {
     void content;
     if (editor) {
@@ -1192,20 +1193,31 @@ Create `src/lib/ui/SplitView.svelte`:
     }
   });
 
-  // Apply the monaco theme when the app theme changes.
+  // Apply the monaco theme on mount and on every app theme change.
+  // setEditorTheme is global, so one call covers the current editor.
   $effect(() => {
     void theme;
     setEditorTheme(theme);
   });
 </script>
 
+<!-- Both panes stay mounted; view mode toggles visibility with CSS so the
+     editor keeps its model, cursor, and scroll position across mode
+     switches. Unmounting the editor pane would dispose Monaco and lose
+     all of that state. -->
 <div class="container">
-  {#if editorVisible}
-    <div bind:this={editorEl} class="pane editor-pane"></div>
-  {/if}
-  {#if previewVisible}
-    <div bind:this={previewEl} class="pane preview" role="document">{@html previewHtml}</div>
-  {/if}
+  <div
+    bind:this={editorEl}
+    class="pane editor-pane"
+    class:hidden={!editorVisible}
+    class:split-edge={editorVisible && previewVisible}
+  ></div>
+  <div
+    bind:this={previewEl}
+    class="pane preview"
+    class:hidden={!previewVisible}
+    role="document"
+  >{@html previewHtml}</div>
 </div>
 
 <style>
@@ -1215,10 +1227,10 @@ Create `src/lib/ui/SplitView.svelte`:
     min-height: 0;
   }
   .pane { min-width: 0; min-height: 0; }
-  .editor-pane { flex: 1; border-right: 1px solid var(--border, #d0d7de); }
+  .hidden { display: none; }
+  .editor-pane { flex: 1; }
+  .editor-pane.split-edge { border-right: 1px solid var(--border, #d0d7de); }
   .preview { flex: 1; overflow-y: auto; }
-  .container:has(.editor-pane:only-child) .editor-pane,
-  .container:has(.preview:only-child) .preview { border-right: none; }
 </style>
 ```
 
