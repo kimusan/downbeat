@@ -23,6 +23,9 @@ describe('lineAtOffset', () => {
   it('returns the last block line for offsets past the document', () => {
     expect(lineAtOffset(stamps, 100000)).toBe(9);
   });
+  it('returns the first block line for offsets above the first block', () => {
+    expect(lineAtOffset(stamps, -50)).toBe(1);
+  });
   it('returns 1 for an empty stamp list', () => {
     expect(lineAtOffset([], 50)).toBe(1);
   });
@@ -38,6 +41,9 @@ describe('topForLine', () => {
   });
   it('returns the last matching block top for lines past the last block', () => {
     expect(topForLine(stamps, 999)).toBe(240);
+  });
+  it('returns the first block top for lines below the first block', () => {
+    expect(topForLine(stamps, 0)).toBe(0);
   });
   it('returns 0 for an empty stamp list', () => {
     expect(topForLine([], 5)).toBe(0);

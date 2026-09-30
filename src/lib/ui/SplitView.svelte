@@ -210,5 +210,8 @@
   .hidden { display: none; }
   .editor-pane { flex: 1; }
   .editor-pane.split-edge { border-right: 1px solid var(--border, #d0d7de); }
-  .preview { flex: 1; overflow-y: auto; }
+  /* position: relative makes this pane the offsetParent of the stamped
+     blocks, so their offsetTop is measured against the scroll pane and lines
+     up with previewEl.scrollTop (required by the scroll sync). */
+  .preview { flex: 1; overflow-y: auto; position: relative; }
 </style>
