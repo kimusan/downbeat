@@ -44,6 +44,7 @@
   async function doOpen() {
     const picked = await pickFileToOpen();
     if (!picked) return;
+    error = '';
     try {
       content = await readFile(picked);
       savedContent = content;
@@ -52,12 +53,14 @@
   }
   async function doSave() {
     if (!path) return;
+    error = '';
     try { await writeFile(path, content); savedContent = content; }
     catch (e) { error = String(e); }
   }
   async function doSaveAs() {
     const picked = await pickSavePath(path ? path.split(/[\\/]/).pop() : 'untitled.md');
     if (!picked) return;
+    error = '';
     try { await writeFile(picked, content); savedContent = content; path = picked; }
     catch (e) { error = String(e); }
   }

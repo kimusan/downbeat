@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { lineAtOffset, topForLine, type LineStamp } from './sync';
+import { lineAtOffset, topForLine, prepareStamps, type LineStamp } from './sync';
 
 // Stamps mimic the blocks a preview carries: a block starting at line 1
 // (top 0px), one at line 5 (top 100px), and one at line 9 (top 240px).
@@ -47,5 +47,32 @@ describe('topForLine', () => {
   });
   it('returns 0 for an empty stamp list', () => {
     expect(topForLine([], 5)).toBe(0);
+  });
+});
+
+describe('prepareStamps', () => {
+  it('sorts byTop by top and byLine by line for a def-before-ref doc', () => {
+    // Footnote definition on line 1, ref on line 3; the footnote section
+    // renders last (highest top) but carries line 1. DOM order is top-ascending.
+    const raw = [
+      { line: 3, top: 0 },
+      { line: 5, top: 100 },
+      { line: 1, top: 240 },
+    ];
+    const { byTop, byLine } = prepareStamps(raw);
+    expect(byTop.map((s) => s.top)).toEqual([0, 100, 240]);
+    expect(byLine.map((s) => s.line)).toEqual([1, 3, 5]);
+    // The lookups now agree with the array each needs.
+    expect(lineAtOffset(byTop, 240)).toBe(1);
+    expect(topForLine(byLine, 3)).toBe(0);
+  });
+  it('dedupes nested blocks to the outer (smallest top)', () => {
+    const raw = [
+      { line: 7, top: 120 }, // blockquote
+      { line: 7, top: 132 }, // inner p, same source line
+    ];
+    const { byLine } = prepareStamps(raw);
+    expect(byLine.map((s) => s.line)).toEqual([7]);
+    expect(byLine.map((s) => s.top)).toEqual([120]);
   });
 });

@@ -9,6 +9,9 @@ describe('countWords', () => {
   it('ignores blank lines', () => {
     expect(countWords('a\n\n\nb')).toBe(2);
   });
+  it('counts whitespace-only input as zero words', () => {
+    expect(countWords('   \n\t  ')).toBe(0);
+  });
 });
 
 describe('readingTime', () => {
@@ -17,6 +20,14 @@ describe('readingTime', () => {
   });
   it('reports minutes for longer text at 200 wpm', () => {
     const text = Array.from({ length: 400 }, (_, i) => `word${i}`).join(' ');
+    expect(readingTime(text)).toBe('2 min');
+  });
+  it('reports < 1 min at exactly 200 words', () => {
+    const text = Array.from({ length: 200 }, (_, i) => `w${i}`).join(' ');
+    expect(readingTime(text)).toBe('< 1 min');
+  });
+  it('reports 2 min at 201 words', () => {
+    const text = Array.from({ length: 201 }, (_, i) => `w${i}`).join(' ');
     expect(readingTime(text)).toBe('2 min');
   });
 });

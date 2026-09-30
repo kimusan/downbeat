@@ -4,7 +4,7 @@
   import type { ViewMode } from './types';
   import type * as monaco from 'monaco-editor';
   import './preview-bridge.css';
-  import { lineAtOffset, topForLine, type LineStamp } from '../sync/sync';
+  import { lineAtOffset, topForLine, prepareStamps, type LineStamp } from '../sync/sync';
   import { Range } from 'monaco-editor';
 
   let {
@@ -23,6 +23,9 @@
 
   let editorEl = $state<HTMLDivElement | null>(null);
   let previewEl = $state<HTMLElement | null>(null);
+  // $state (not a plain let): the content/layout effects depend on `editor`
+  // being assigned. Svelte 5 does not deep-proxy a Monaco instance (its
+  // prototype is not Object.prototype), so this is for effect dependency only.
   let editor = $state<monaco.editor.IStandaloneCodeEditor | null>(null);
   let previewHtml = $state('');
 
@@ -44,8 +47,13 @@
     const seq = ++renderSeq;
     renderTimer = setTimeout(async () => {
       if (!previewVisible) return;
-      const html = await renderMarkdown(content, { theme });
-      if (seq === renderSeq) previewHtml = html;
+      try {
+        const html = await renderMarkdown(content, { theme });
+        if (seq === renderSeq) previewHtml = html;
+      } catch {
+        // Leave the last successful render in place; the pipeline does not
+        // throw today, this just avoids an unhandled rejection.
+      }
     }, 100);
     return () => clearTimeout(renderTimer);
   });
@@ -123,19 +131,19 @@
   // Preview block stamps, kept in sync whenever the preview re-renders or the
   // document loads. Recomputed here (not cached across renders) because block
   // offsetTops change when content changes.
-  let stamps: LineStamp[] = [];
+  let byTop: LineStamp[] = [];
+  let byLine: LineStamp[] = [];
 
   function refreshStamps() {
-    if (!previewEl) return;
-    const list: LineStamp[] = [];
+    if (!previewEl) { byTop = []; byLine = []; return; }
+    const raw: LineStamp[] = [];
     previewEl.querySelectorAll<HTMLElement>('[data-line]').forEach((el) => {
       const line = Number(el.dataset.line);
-      if (Number.isFinite(line)) list.push({ line, top: el.offsetTop });
+      if (Number.isFinite(line)) raw.push({ line, top: el.offsetTop });
     });
-    // Defensive: offsetTop and line are both ascending in document order, but
-    // a re-render can race a layout read. Sorting keeps the binary search valid.
-    list.sort((a, b) => (a.line - b.line) || (a.top - b.top));
-    stamps = list;
+    const { byTop: t, byLine: l } = prepareStamps(raw);
+    byTop = t;
+    byLine = l;
   }
 
   function editorLineAtTop(): number {
@@ -154,14 +162,14 @@
     refreshStamps();
     const line = editorLineAtTop();
     previewProgrammatic = true;
-    previewEl.scrollTop = clampScrollTop(previewEl, topForLine(stamps, line));
+    previewEl.scrollTop = clampScrollTop(previewEl, topForLine(byLine, line));
     setTimeout(() => { previewProgrammatic = false; }, GUARD_MS);
   }
 
   function syncPreviewToEditor() {
     if (!editor || !previewEl) return;
     refreshStamps();
-    const line = lineAtOffset(stamps, previewEl.scrollTop);
+    const line = lineAtOffset(byTop, previewEl.scrollTop);
     editorProgrammatic = true;
     // Reveal near the top only if the line is not already visible.
     editor.revealRangeNearTopIfOutsideViewport(new Range(line, 1, line, 1));

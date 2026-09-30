@@ -37,3 +37,25 @@ export function topForLine(stamps: LineStamp[], line: number): number {
   const idx = lastKeyIndex(stamps, line, 'line');
   return idx < 0 ? stamps[0].top : stamps[idx].top;
 }
+
+// Build the two lookup arrays from stamps read in DOM order.
+// `byTop` is sorted by top (for lineAtOffset, offset -> line). In a
+// single-column preview DOM order is already top-ascending, but sorting
+// keeps it correct regardless of layout.
+// `byLine` is deduped by source line (keeping the outer block, i.e. the
+// smallest top, so nested blocks like blockquote > p do not land the
+// editor ~1em inside a quote) and sorted by line (for topForLine,
+// line -> top). Sorting by line is what breaks if a footnote definition
+// reorders the blocks relative to source order, so we sort explicitly.
+export function prepareStamps(
+  dom: LineStamp[],
+): { byTop: LineStamp[]; byLine: LineStamp[] } {
+  const byTop = dom.slice().sort((a, b) => a.top - b.top);
+  const outer = new Map<number, LineStamp>();
+  for (const s of dom) {
+    const cur = outer.get(s.line);
+    if (!cur || s.top < cur.top) outer.set(s.line, s);
+  }
+  const byLine = [...outer.values()].sort((a, b) => a.line - b.line);
+  return { byTop, byLine };
+}
