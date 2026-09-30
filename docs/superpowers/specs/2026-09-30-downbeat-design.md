@@ -214,6 +214,8 @@ Phase 1, core:
 - Monaco with the Markdown grammar.
 - Preview pipeline for GFM, footnotes, math, and code highlighting.
 - Split view, scroll sync, live update.
+- Status bar with cursor position, word count, reading time, and unsaved
+  indicator.
 - Light and dark themes.
 
 Phase 2, documents:
