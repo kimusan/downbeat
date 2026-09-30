@@ -1122,11 +1122,21 @@ Create `src/lib/ui/SplitView.svelte`:
   import type * as monaco from 'monaco-editor';
   import './preview-bridge.css';
 
-  export let content: string;
-  export let theme: EditorTheme;
-  export let view: ViewMode = 'split';
-  export let onContentChange: (value: string) => void = () => {};
-  export let onCursorChange: (line: number, col: number) => void = () => {};
+  // This file uses runes ($state/$derived/$effect), so props use $props() —
+  // `export let` is a hard compile error in a runes-mode file.
+  let {
+    content,
+    theme,
+    view = 'split',
+    onContentChange = () => {},
+    onCursorChange = () => {},
+  } = $props<{
+    content: string;
+    theme: EditorTheme;
+    view?: ViewMode;
+    onContentChange?: (value: string) => void;
+    onCursorChange?: (line: number, col: number) => void;
+  }>();
 
   let editorEl = $state<HTMLDivElement | null>(null);
   let previewEl = $state<HTMLElement | null>(null);
@@ -1249,15 +1259,28 @@ Create `src/lib/ui/Toolbar.svelte`:
   import type { EditorTheme } from '../editor/monacoSetup';
   import type { ViewMode } from './types';
 
-  export let path: string | null;
-  export let dirty: boolean;
-  export let theme: EditorTheme;
-  export let view: ViewMode;
-  export let onOpen: () => void;
-  export let onSave: () => void;
-  export let onSaveAs: () => void;
-  export let onTheme: (t: EditorTheme) => void;
-  export let onView: (v: ViewMode) => void;
+  // Runes-mode file (uses $derived), so props use $props().
+  let {
+    path,
+    dirty,
+    theme,
+    view,
+    onOpen,
+    onSave,
+    onSaveAs,
+    onTheme,
+    onView,
+  } = $props<{
+    path: string | null;
+    dirty: boolean;
+    theme: EditorTheme;
+    view: ViewMode;
+    onOpen: () => void;
+    onSave: () => void;
+    onSaveAs: () => void;
+    onTheme: (t: EditorTheme) => void;
+    onView: (v: ViewMode) => void;
+  }>();
 
   const modes: ViewMode[] = ['editor', 'split', 'preview'];
   const fileName = $derived(path ? path.split(/[\\/]/).pop() : '');
@@ -1285,7 +1308,7 @@ Create `src/lib/ui/Toolbar.svelte`:
     padding: 6px 10px; border-bottom: 1px solid var(--border, #d0d7de);
     background: var(--toolbar-bg, #f6f8fa); font-size: 13px;
   }
-  html[data-theme='dark'] .toolbar { background: #161b22; }
+  :global(html[data-theme='dark']) .toolbar { background: #161b22; }
   .spacer { flex: 1; }
   .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40%; }
   .modes { display: flex; border: 1px solid var(--border, #d0d7de); border-radius: 6px; overflow: hidden; }
@@ -1331,7 +1354,7 @@ Create `src/lib/ui/StatusBar.svelte`:
     padding: 3px 12px; border-top: 1px solid var(--border, #d0d7de);
     background: var(--status-bg, #f6f8fa); font-size: 12px; color: var(--muted, #656d76);
   }
-  html[data-theme='dark'] .status { background: #161b22; color: #8b949e; }
+  :global(html[data-theme='dark']) .status { background: #161b22; color: #8b949e; }
   .spacer { flex: 1; }
   .dirty { color: #d29922; }
 </style>
