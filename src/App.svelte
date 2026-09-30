@@ -2,7 +2,9 @@
   import { readFile, writeFile, pickFileToOpen, pickSavePath } from './lib/doc';
   import { type EditorTheme } from './lib/editor/monacoSetup';
   import { TabsStore } from './lib/tabs/TabsStore.svelte';
+  import { loadSession, addRecent, saveSession, type Session } from './lib/tabs/session';
   import SplitView from './lib/ui/SplitView.svelte';
+  import HomeView from './lib/ui/HomeView.svelte';
   import StatusBar from './lib/ui/StatusBar.svelte';
   import Toolbar from './lib/ui/Toolbar.svelte';
   import { countWords, readingTime } from './lib/ui/stats';
@@ -12,6 +14,7 @@
 
   let error = $state('');
   let theme = $state<EditorTheme>('light');
+  let session = $state<Session | null>(null);
 
   // Default to the OS color scheme; Task 7 overrides this with the saved preference.
   if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
@@ -42,19 +45,46 @@
     return () => { active = false; };
   });
 
+  // One-time load: pull recent files from the session store so the home view can list them.
+  $effect(() => {
+    let active = true;
+    void loadSession().then((s) => { if (active) session = s; });
+    return () => { active = false; };
+  });
+
+  async function noteRecent(p: string) {
+    if (!p) return;
+    const s = (await loadSession());
+    const updated = addRecent(s, p);
+    await saveSession(updated);
+    session = updated;
+  }
+
+  async function openPath(p: string) {
+    error = '';
+    try { await store.open(p); await noteRecent(p); }
+    catch (e) { error = String(e); }
+  }
+
   async function doOpen() {
     const picked = await pickFileToOpen();
     if (!picked) return;
     error = '';
-    try { await store.open(picked); } catch (e) { error = String(e); }
+    try {
+      await store.open(picked);
+      await noteRecent(picked);
+    } catch (e) { error = String(e); }
   }
   async function doSave() {
     const tab = store.active;
     if (!tab) return;
     error = '';
     if (!tab.path) { doSaveAs(); return; }
-    try { await writeFile(tab.path, tab.content); tab.savedContent = tab.content; }
-    catch (e) { error = String(e); }
+    try {
+      await writeFile(tab.path, tab.content);
+      tab.savedContent = tab.content;
+      await noteRecent(tab.path);
+    } catch (e) { error = String(e); }
   }
   async function doSaveAs() {
     const tab = store.active;
@@ -62,8 +92,12 @@
     const picked = await pickSavePath(tab.path ? tab.path.split(/[\\/]/).pop() : 'untitled.md');
     if (!picked) return;
     error = '';
-    try { await writeFile(picked, tab.content); tab.path = picked; tab.savedContent = tab.content; }
-    catch (e) { error = String(e); }
+    try {
+      await writeFile(picked, tab.content);
+      tab.path = picked;
+      tab.savedContent = tab.content;
+      await noteRecent(picked);
+    } catch (e) { error = String(e); }
   }
 
   function onKeyDown(e: KeyboardEvent) {
@@ -88,7 +122,11 @@
   onView={(v) => { if (store.active) store.active.view = v; }}
 />
 {#if store.tabs.length === 0}
-  <div class="empty">Open a file to begin.</div>
+  {#if session}
+    <HomeView recent={session.recent} onOpen={openPath} onPick={doOpen} onNew={() => store.newUntitled()} />
+  {:else}
+    <div class="empty">Loading...</div>
+  {/if}
 {:else}
   <SplitView model={store.active!} {theme} />
 {/if}
