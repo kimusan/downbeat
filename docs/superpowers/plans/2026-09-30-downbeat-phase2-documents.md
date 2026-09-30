@@ -833,17 +833,25 @@ Create `src/lib/ui/TabBar.svelte`:
   }
 </script>
 
-<div class="tabbar">
+<div class="tabbar" role="tablist" aria-label="Open documents">
   {#each tabs as tab (tab)}
-    <button
+    <div
       class="tab"
+      role="tab"
+      aria-selected={tab === active}
       class:active={tab === active}
+      tabindex="0"
       onclick={() => onActivate(tab)}
+      onkeydown={(e) => {
+        // Only act when the tab itself is focused, not the inner close button.
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onActivate(tab); }
+      }}
     >
       <span class="label">{tab.dirty ? '• ' : ''}{name(tab)}</span>
-      <span class="close" role="button" aria-label="Close tab"
-        onclick={(e) => { e.stopPropagation(); onClose(tab); }}>×</span>
-    </button>
+      <button class="close" aria-label={`Close ${name(tab)}`}
+        onclick={(e) => { e.stopPropagation(); onClose(tab); }}>×</button>
+    </div>
   {/each}
 </div>
 
@@ -861,7 +869,10 @@ Create `src/lib/ui/TabBar.svelte`:
   }
   .tab.active { border-top-color: var(--muted, #656d76); }
   .label { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
-  .close { opacity: 0.5; padding: 0 2px; }
+  .close {
+    opacity: 0.5; padding: 0 2px; cursor: pointer;
+    background: transparent; border: none; font: inherit; color: inherit; line-height: 1;
+  }
   .close:hover { opacity: 1; }
 </style>
 ```
