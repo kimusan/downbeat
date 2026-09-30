@@ -1,12 +1,35 @@
 <script lang="ts">
   import { readFile, writeFile, pickFileToOpen, pickSavePath } from './lib/doc';
+  import { type EditorTheme } from './lib/editor/monacoSetup';
+  import SplitView from './lib/ui/SplitView.svelte';
+  import StatusBar from './lib/ui/StatusBar.svelte';
+  import Toolbar from './lib/ui/Toolbar.svelte';
+  import { countWords, readingTime } from './lib/ui/stats';
+  import type { ViewMode } from './lib/ui/types';
 
   let path = $state<string | null>(null);
   let content = $state('');
   let savedContent = $state('');
   let error = $state('');
+  let theme = $state<EditorTheme>('light');
+  let view = $state<ViewMode>('split');
+  let cursor = $state({ line: 1, col: 1 });
+
+  // Default to the OS color scheme; Task 7 overrides this with the saved preference.
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
+    theme = 'dark';
+  }
 
   const dirty = $derived(content !== savedContent);
+  const words = $derived(countWords(content));
+  const time = $derived(readingTime(content));
+  const bytes = $derived(new TextEncoder().encode(content).length);
+
+  // Keep the document root in sync so global css vars and preview styles flip.
+  $effect(() => {
+    void theme;
+    document.documentElement.dataset.theme = theme;
+  });
 
   async function doOpen() {
     const picked = await pickFileToOpen();
@@ -15,31 +38,18 @@
       content = await readFile(picked);
       savedContent = content;
       path = picked;
-    } catch (e) {
-      error = String(e);
-    }
+    } catch (e) { error = String(e); }
   }
-
   async function doSave() {
     if (!path) return;
-    try {
-      await writeFile(path, content);
-      savedContent = content;
-    } catch (e) {
-      error = String(e);
-    }
+    try { await writeFile(path, content); savedContent = content; }
+    catch (e) { error = String(e); }
   }
-
   async function doSaveAs() {
     const picked = await pickSavePath(path ? path.split(/[\\/]/).pop() : 'untitled.md');
     if (!picked) return;
-    try {
-      await writeFile(picked, content);
-      savedContent = content;
-      path = picked;
-    } catch (e) {
-      error = String(e);
-    }
+    try { await writeFile(picked, content); savedContent = content; path = picked; }
+    catch (e) { error = String(e); }
   }
 
   function onKeyDown(e: KeyboardEvent) {
@@ -48,17 +58,43 @@
       if (dirty) (path ? doSave() : doSaveAs());
     }
   }
-
   window.addEventListener('keydown', onKeyDown);
+
+  function setContent(v: string) { content = v; }
+  function setCursor(line: number, col: number) { cursor = { line, col }; }
 </script>
 
-<main style="display:flex; flex-direction:column; height:100vh; font-family:sans-serif;">
-  <div style="display:flex; gap:8px; padding:8px; align-items:center;">
-    <button onclick={doOpen}>Open</button>
-    <button onclick={doSave} disabled={!dirty && !!path}>Save</button>
-    <button onclick={doSaveAs}>Save As</button>
-    {#if path}<span>{dirty ? '• ' : ''}{path}</span>{/if}
-  </div>
-  {#if error}<div style="color:red; padding:8px;">{error}</div>{/if}
-  <div style="padding:8px;">{content}</div>
-</main>
+{#if error}<div class="error-bar">{error}</div>{/if}
+<Toolbar
+  {path}
+  {dirty}
+  {theme}
+  {view}
+  onOpen={doOpen}
+  onSave={doSave}
+  onSaveAs={doSaveAs}
+  onTheme={(t) => (theme = t)}
+  onView={(v) => (view = v)}
+/>
+{#if content || path}
+  <SplitView
+    {content}
+    {theme}
+    {view}
+    onContentChange={setContent}
+    onCursorChange={setCursor}
+  />
+{/if}
+<StatusBar
+  line={cursor.line}
+  col={cursor.col}
+  {words}
+  time={time}
+  bytes={bytes}
+  {dirty}
+/>
+
+<style>
+  :global(body) { display: flex; flex-direction: column; overflow: hidden; }
+  .error-bar { background: #f8514933; color: #da3633; padding: 6px 12px; font-size: 13px; }
+</style>
