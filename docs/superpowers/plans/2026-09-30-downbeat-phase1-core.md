@@ -1240,7 +1240,10 @@ Create `src/lib/ui/SplitView.svelte`:
   .hidden { display: none; }
   .editor-pane { flex: 1; }
   .editor-pane.split-edge { border-right: 1px solid var(--border, #d0d7de); }
-  .preview { flex: 1; overflow-y: auto; }
+  /* position: relative makes this pane the offsetParent of the stamped
+     blocks, so their offsetTop is measured against the scroll pane and lines
+     up with previewEl.scrollTop (required by the Task 6 scroll sync). */
+  .preview { flex: 1; overflow-y: auto; position: relative; }
 </style>
 ```
 
@@ -1578,6 +1581,9 @@ describe('lineAtOffset', () => {
   it('returns the last block line for offsets past the document', () => {
     expect(lineAtOffset(stamps, 100000)).toBe(9);
   });
+  it('returns the first block line for offsets above the first block', () => {
+    expect(lineAtOffset(stamps, -50)).toBe(1);
+  });
   it('returns 1 for an empty stamp list', () => {
     expect(lineAtOffset([], 50)).toBe(1);
   });
@@ -1593,6 +1599,9 @@ describe('topForLine', () => {
   });
   it('returns the last matching block top for lines past the last block', () => {
     expect(topForLine(stamps, 999)).toBe(240);
+  });
+  it('returns the first block top for lines below the first block', () => {
+    expect(topForLine(stamps, 0)).toBe(0);
   });
   it('returns 0 for an empty stamp list', () => {
     expect(topForLine([], 5)).toBe(0);
@@ -1780,12 +1789,14 @@ Attach the preview scroll listener and the stamp refresh. Add these two
 ```
 
 Note: `offsetTop` is measured relative to the nearest positioned ancestor. The
-`.preview` pane is a flex child that scrolls (`overflow-y: auto`), so the stamped
-blocks' `offsetParent` is the pane itself and `el.offsetTop` lines up with
-`previewEl.scrollTop`. When a pane is hidden (view mode `editor` or `preview`),
-its `offsetTop` reads are stale but harmless because the visible pane's sync
-function is the only one the user can trigger. The transient guard plus the 60ms
-debounce prevent feedback loops; verify both directions in step 4.
+`.preview` pane carries `position: relative` (set in the Task 5 style block), so
+it is the stamped blocks' `offsetParent` and `el.offsetTop` lines up with
+`previewEl.scrollTop`. If that rule is ever removed, sync drifts by a constant
+(toolbar height + preview padding) and the step 4 checks will show it. When a
+pane is hidden (view mode `editor` or `preview`), its `offsetTop` reads are
+stale but harmless because the visible pane's sync function is the only one the
+user can trigger. The transient guard plus the 60ms debounce prevent feedback
+loops; verify both directions in step 4.
 
 - [ ] **Step 4: Verify manually**
 
