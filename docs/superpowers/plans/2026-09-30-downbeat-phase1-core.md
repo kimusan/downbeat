@@ -1897,15 +1897,13 @@ In the `<script>` block of `src/App.svelte`, add this import alongside the exist
   import { loadTheme, saveTheme } from './lib/theme/store';
 ```
 
-The component already defaults `theme` to the OS color scheme (set in the Task 5 script block) and already has an `$effect` that applies `theme` to `document.documentElement.dataset.theme`. Keep both. Add two more `$effect`s:
+The component already defaults `theme` to the OS color scheme (set in the Task 5 script block) and already has an `$effect` that applies `theme` to `document.documentElement.dataset.theme`. Keep both.
+
+Persistence happens on an explicit user toggle, not on every `theme` change. This is deliberate. The task's step 5 expects the theme to *follow the OS* on launch until the user picks one, then persist that pick. A persist-on-change `$effect` cannot do that: it runs on mount with the OS-default `theme` and would (a) save the OS default on the very first launch, so the app stops following the system from the second launch on, and (b) issue a store *save* at the same time the load issues a store *read*, with no ordering guarantee, so the save can clobber a previously saved choice before the read returns (user saved "dark", relaunches with OS=light, the mount save overwrites "dark" with "light"). Persisting only in the toggle handler avoids both: nothing is written at mount, so there is no race, and "follow the system" holds until the user explicitly chooses.
+
+Add the one-time load `$effect`:
 
 ```ts
-  // Persist the theme whenever it changes.
-  $effect(() => {
-    void theme;
-    void saveTheme(theme);
-  });
-
   // One-time load: if the user previously chose a theme, it wins over the OS default.
   $effect(() => {
     let active = true;
@@ -1916,25 +1914,36 @@ The component already defaults `theme` to the OS color scheme (set in the Task 5
   });
 ```
 
+Then change the `Toolbar`'s `onTheme` wiring from `onTheme={(t) => (theme = t)}` to one that also persists the explicit choice:
+
+```svelte
+    onTheme={(t) => { theme = t; void saveTheme(t); }}
+```
+
+When `saved` is non-null, the load sets `theme = saved`; the toggle handler is not involved, so nothing is re-written. When the user toggles, `saveTheme(t)` writes the choice immediately; on the next launch the load returns it and it wins over the OS default.
+
 - [ ] **Step 5: Verify manually**
 
 ```bash
 npm run tauri dev
 ```
 
-1. Launch. Expected: theme follows the OS dark/light preference.
+1. Launch (fresh app, no saved theme yet). Expected: theme follows the OS dark/light preference, and no theme has been written to the store yet (persistence only happens on an explicit toggle).
 2. Toggle to the other theme. Kill the app, relaunch. Expected: the chosen theme persists, not the system default.
+3. Toggle again, relaunch. Expected: the newest choice wins each time.
 
-Expected: theme choice survives restart.
+Expected: theme follows the system until the user picks one; afterwards the pick survives restarts.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add -A
+git add src/lib/theme/store.ts src/App.svelte package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/src/lib.rs src-tauri/capabilities/default.json
 git commit -m "feat: persist theme preference with system default
 
-Theme now defaults to the OS color scheme and is saved to the
-tauri store on change, so the choice survives restarts."
+Theme now defaults to the OS color scheme. An explicit theme
+toggle is saved to the tauri store and wins over the system
+default on the next launch; until the user picks one, the app
+keeps following the system."
 ```
 
 ---
