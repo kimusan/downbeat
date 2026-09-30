@@ -1140,6 +1140,9 @@ Create `src/lib/ui/SplitView.svelte`:
 
   let editorEl = $state<HTMLDivElement | null>(null);
   let previewEl = $state<HTMLElement | null>(null);
+  // $state (not a plain let): the content/layout effects depend on `editor`
+  // being assigned. Svelte 5 does not deep-proxy a Monaco instance (its
+  // prototype is not Object.prototype), so this is for effect dependency only.
   let editor = $state<monaco.editor.IStandaloneCodeEditor | null>(null);
   let previewHtml = $state('');
 
@@ -1161,8 +1164,13 @@ Create `src/lib/ui/SplitView.svelte`:
     const seq = ++renderSeq;
     renderTimer = setTimeout(async () => {
       if (!previewVisible) return;
-      const html = await renderMarkdown(content, { theme });
-      if (seq === renderSeq) previewHtml = html;
+      try {
+        const html = await renderMarkdown(content, { theme });
+        if (seq === renderSeq) previewHtml = html;
+      } catch {
+        // Leave the last successful render in place; the pipeline does not
+        // throw today, this just avoids an unhandled rejection.
+      }
     }, 100);
     return () => clearTimeout(renderTimer);
   });
@@ -1433,6 +1441,7 @@ Replace `src/App.svelte` with:
   async function doOpen() {
     const picked = await pickFileToOpen();
     if (!picked) return;
+    error = '';
     try {
       content = await readFile(picked);
       savedContent = content;
@@ -1441,12 +1450,14 @@ Replace `src/App.svelte` with:
   }
   async function doSave() {
     if (!path) return;
+    error = '';
     try { await writeFile(path, content); savedContent = content; }
     catch (e) { error = String(e); }
   }
   async function doSaveAs() {
     const picked = await pickSavePath(path ? path.split(/[\\/]/).pop() : 'untitled.md');
     if (!picked) return;
+    error = '';
     try { await writeFile(picked, content); savedContent = content; path = picked; }
     catch (e) { error = String(e); }
   }
@@ -1546,22 +1557,34 @@ Monaco API note (verified against the installed monaco-editor): the public API h
 - [ ] **Step 1: Write the failing sync math tests**
 
 The preview stamps one `data-line` per block (the source line the block starts
-on), not one per line. So the pure sync math operates on a list of block
-stamps `{ line, top }` (line = source line the block starts on, top = the
+on), not one per line. So the pure sync math operates on block stamps
+`{ line, top }` (line = source line the block starts on, top = the
 block's `offsetTop` in px). The two directions need two lookups: given a
 preview scroll offset, find the source line at the top (preview drives
 editor); given a source line, find the top of the block containing it
 (editor drives preview).
 
+IMPORTANT: the two lookups need the stamps sorted differently. `lineAtOffset`
+binary-searches by `top`, so it needs the array sorted by `top`; `topForLine`
+binary-searches by `line`, so it needs the array sorted by `line`. A single
+array sorted by `line` breaks `lineAtOffset` when a footnote DEFINITION
+precedes its reference in the source: the footnotes section renders at the
+bottom of the DOM (highest `top`) but carries a low `line`, so after
+line-sorting the `top` values are no longer ascending. `prepareStamps` builds
+both arrays from the DOM-order stamps; it also dedupes nested blocks
+(`blockquote > p`, `p > img`) to the outer block (smallest `top`) so the
+editor does not land ~1em inside a quote.
+
 Create `src/lib/sync/sync.test.ts`:
 
 ```ts
 import { describe, it, expect } from 'vitest';
-import { lineAtOffset, topForLine, type LineStamp } from './sync';
+import { lineAtOffset, topForLine, prepareStamps, type LineStamp } from './sync';
 
 // Stamps mimic the blocks a preview carries: a block starting at line 1
 // (top 0px), one at line 5 (top 100px), and one at line 9 (top 240px).
-// Blocks appear in source order, so both `line` and `top` ascend.
+// Here line and top happen to ascend together, so the same list is valid for
+// both lookups; the prepareStamps tests cover the case where they do not.
 const stamps: LineStamp[] = [
   { line: 1, top: 0 },
   { line: 5, top: 100 },
@@ -1607,6 +1630,32 @@ describe('topForLine', () => {
     expect(topForLine([], 5)).toBe(0);
   });
 });
+
+describe('prepareStamps', () => {
+  it('sorts byTop by top and byLine by line for a def-before-ref doc', () => {
+    // Footnote definition on line 1, ref on line 3; the footnote section
+    // renders last (highest top) but carries line 1. DOM order is top-ascending.
+    const raw = [
+      { line: 3, top: 0 },
+      { line: 5, top: 100 },
+      { line: 1, top: 240 },
+    ];
+    const { byTop, byLine } = prepareStamps(raw);
+    expect(byTop.map((s) => s.top)).toEqual([0, 100, 240]);
+    expect(byLine.map((s) => s.line)).toEqual([1, 3, 5]);
+    expect(lineAtOffset(byTop, 240)).toBe(1);
+    expect(topForLine(byLine, 3)).toBe(0);
+  });
+  it('dedupes nested blocks to the outer (smallest top)', () => {
+    const raw = [
+      { line: 7, top: 120 }, // blockquote
+      { line: 7, top: 132 }, // inner p, same source line
+    ];
+    const { byLine } = prepareStamps(raw);
+    expect(byLine.map((s) => s.line)).toEqual([7]);
+    expect(byLine.map((s) => s.top)).toEqual([120]);
+  });
+});
 ```
 
 - [ ] **Step 2: Run to verify failure, then implement**
@@ -1620,10 +1669,9 @@ export interface LineStamp {
 }
 
 // Both lookups find the last stamp whose key is <= target. `lineAtOffset`
-// keys on `top` (a scroll offset falls inside the block whose top is just
-// above it); `topForLine` keys on `line` (a source line lives inside the
-// block that starts on the greatest stamped line at or below it). Stamps are
-// ascending in both fields, so each is a binary search.
+// keys on `top`; `topForLine` keys on `line`. Each requires its key field to
+// be ascending, so the caller must pass the array sorted on that key (see
+// prepareStamps).
 function lastKeyIndex(stamps: LineStamp[], target: number, key: 'top' | 'line'): number {
   let lo = 0;
   let hi = stamps.length - 1;
@@ -1653,6 +1701,28 @@ export function topForLine(stamps: LineStamp[], line: number): number {
   const idx = lastKeyIndex(stamps, line, 'line');
   return idx < 0 ? stamps[0].top : stamps[idx].top;
 }
+
+// Build the two lookup arrays from stamps read in DOM order.
+// `byTop` is sorted by top (for lineAtOffset, offset -> line). In a
+// single-column preview DOM order is already top-ascending, but sorting
+// keeps it correct regardless of layout.
+// `byLine` is deduped by source line (keeping the outer block, i.e. the
+// smallest top, so nested blocks like blockquote > p do not land the
+// editor ~1em inside a quote) and sorted by line (for topForLine,
+// line -> top). Sorting by line is what breaks if a footnote definition
+// reorders the blocks relative to source order, so we sort explicitly.
+export function prepareStamps(
+  dom: LineStamp[],
+): { byTop: LineStamp[]; byLine: LineStamp[] } {
+  const byTop = dom.slice().sort((a, b) => a.top - b.top);
+  const outer = new Map<number, LineStamp>();
+  for (const s of dom) {
+    const cur = outer.get(s.line);
+    if (!cur || s.top < cur.top) outer.set(s.line, s);
+  }
+  const byLine = [...outer.values()].sort((a, b) => a.line - b.line);
+  return { byTop, byLine };
+}
 ```
 
 Run `npm run test -- src/lib/sync/sync.test.ts`, expect PASS.
@@ -1671,8 +1741,9 @@ First, add these two imports at the top of the existing `<script lang="ts">`
 block (the `monaco` namespace is already imported as a type):
 
 ```ts
-  import { lineAtOffset, topForLine, type LineStamp } from '../sync/sync';
-  import type { Range } from 'monaco-editor';
+  import { lineAtOffset, topForLine, prepareStamps, type LineStamp } from '../sync/sync';
+  // Value import (not `import type`): `new Range(...)` is used at runtime.
+  import { Range } from 'monaco-editor';
 ```
 
 Now add this to the script, after the existing `$effect`s:
@@ -1691,22 +1762,24 @@ Now add this to the script, after the existing `$effect`s:
   const SYNC_DEBOUNCE = 60;
   const GUARD_MS = 80;
 
-  // Preview block stamps, kept in sync whenever the preview re-renders or the
-  // document loads. Recomputed here (not cached across renders) because block
-  // offsetTops change when content changes.
-  let stamps: LineStamp[] = [];
+  // Two stamp arrays: byTop (sorted by top, for lineAtOffset) and byLine
+  // (deduped + sorted by line, for topForLine). They are built differently
+  // because a single line-sorted array breaks lineAtOffset when a footnote
+  // definition precedes its reference. Recomputed on each render because
+  // block offsetTops change when content changes.
+  let byTop: LineStamp[] = [];
+  let byLine: LineStamp[] = [];
 
   function refreshStamps() {
-    if (!previewEl) return;
-    const list: LineStamp[] = [];
+    if (!previewEl) { byTop = []; byLine = []; return; }
+    const raw: LineStamp[] = [];
     previewEl.querySelectorAll<HTMLElement>('[data-line]').forEach((el) => {
       const line = Number(el.dataset.line);
-      if (Number.isFinite(line)) list.push({ line, top: el.offsetTop });
+      if (Number.isFinite(line)) raw.push({ line, top: el.offsetTop });
     });
-    // Defensive: offsetTop and line are both ascending in document order, but
-    // a re-render can race a layout read. Sorting keeps the binary search valid.
-    list.sort((a, b) => (a.line - b.line) || (a.top - b.top));
-    stamps = list;
+    const { byTop: t, byLine: l } = prepareStamps(raw);
+    byTop = t;
+    byLine = l;
   }
 
   function editorLineAtTop(): number {
@@ -1725,14 +1798,14 @@ Now add this to the script, after the existing `$effect`s:
     refreshStamps();
     const line = editorLineAtTop();
     previewProgrammatic = true;
-    previewEl.scrollTop = clampScrollTop(previewEl, topForLine(stamps, line));
+    previewEl.scrollTop = clampScrollTop(previewEl, topForLine(byLine, line));
     setTimeout(() => { previewProgrammatic = false; }, GUARD_MS);
   }
 
   function syncPreviewToEditor() {
     if (!editor || !previewEl) return;
     refreshStamps();
-    const line = lineAtOffset(stamps, previewEl.scrollTop);
+    const line = lineAtOffset(byTop, previewEl.scrollTop);
     editorProgrammatic = true;
     // Reveal near the top only if the line is not already visible.
     editor.revealRangeNearTopIfOutsideViewport(new Range(line, 1, line, 1));
