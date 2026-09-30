@@ -6,6 +6,7 @@
   import Toolbar from './lib/ui/Toolbar.svelte';
   import { countWords, readingTime } from './lib/ui/stats';
   import type { ViewMode } from './lib/ui/types';
+  import { loadTheme, saveTheme } from './lib/theme/store';
 
   let path = $state<string | null>(null);
   let content = $state('');
@@ -29,6 +30,15 @@
   $effect(() => {
     void theme;
     document.documentElement.dataset.theme = theme;
+  });
+
+  // One-time load: if the user previously chose a theme, it wins over the OS default.
+  $effect(() => {
+    let active = true;
+    void loadTheme().then((saved) => {
+      if (active && saved) theme = saved;
+    });
+    return () => { active = false; };
   });
 
   async function doOpen() {
@@ -73,7 +83,7 @@
   onOpen={doOpen}
   onSave={doSave}
   onSaveAs={doSaveAs}
-  onTheme={(t) => (theme = t)}
+  onTheme={(t) => { theme = t; void saveTheme(t); }}
   onView={(v) => (view = v)}
 />
 {#if content || path}
