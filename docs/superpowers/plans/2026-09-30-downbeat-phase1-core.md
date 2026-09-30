@@ -508,7 +508,9 @@ describe('renderMarkdown', () => {
   it('renders tables (GFM)', async () => {
     const md = '| a | b |\n| --- | --- |\n| 1 | 2 |';
     const html = await renderMarkdown(md, { theme: 'light' });
-    expect(html).toContain('<table>');
+    // The line-number feature stamps block elements, so the table tag carries
+    // a data-line attribute rather than being a bare <table>.
+    expect(html).toMatch(/<table[^>]*data-line="1"/);
     expect(html).toContain('<th>a</th>');
     expect(html).toContain('<td>1</td>');
   });
@@ -537,7 +539,9 @@ describe('renderMarkdown', () => {
   });
 
   it('renders block math as KaTeX display', async () => {
-    const html = await renderMarkdown('$$e = mc^2$$', { theme: 'light' });
+    // remark-math only treats $$ as display math when the delimiters are on
+    // their own lines; single-line $$x$$ is parsed as inline math.
+    const html = await renderMarkdown('$$\ne = mc^2\n$$', { theme: 'light' });
     expect(html).toContain('katex-display');
   });
 
@@ -591,6 +595,7 @@ Create `src/lib/preview/lineNumbers.ts`:
 ```ts
 import type { Plugin } from 'unified';
 import { visit } from 'unist-util-visit';
+import type { Root } from 'hast';
 
 const BLOCK_TAGS = new Set([
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
@@ -599,8 +604,10 @@ const BLOCK_TAGS = new Set([
 
 // Stamps every block-level element with the source line it starts on.
 // remark-rehype preserves source positions on hast nodes.
-export const lineNumbersPlugin: Plugin = () => {
-  return (tree) => {
+// Typed Plugin<[], Root, Root> so visit() narrows node to Element (bare
+// Plugin leaves the transformer tree as generic Node and visit() fails).
+export const lineNumbersPlugin: Plugin<[], Root, Root> = () => {
+  return (tree: Root): void => {
     visit(tree, 'element', (node, _index, parent) => {
       if (parent === null || !BLOCK_TAGS.has(node.tagName)) return;
       if (!node.position) return;
@@ -622,7 +629,7 @@ import { createHighlighter, type Highlighter } from 'shiki';
 import type { Plugin } from 'unified';
 import { visit } from 'unist-util-visit';
 import { fromHtml } from 'hast-util-from-html';
-import type { Element, ElementContent, Nodes } from 'hast';
+import type { Element, ElementContent, Nodes, Root } from 'hast';
 
 export type ShikiTheme = 'github-light' | 'github-dark';
 export type ShikiLike = Pick<Highlighter, 'codeToHtml' | 'getLoadedLanguages'>;
@@ -660,15 +667,21 @@ function langFromCodeEl(codeEl: Element): string {
   return match ? match.slice('language-'.length) : '';
 }
 
-export function shikiPlugin(shiki: ShikiLike, theme: ShikiTheme): Plugin {
+export function shikiPlugin(shiki: ShikiLike, theme: ShikiTheme): Plugin<[], Root, Root> {
   return () => {
-    return (tree) => {
+    return (tree: Root): void => {
       visit(tree, 'element', (node, index, parent) => {
-        if (node.tagName !== 'pre' || parent === null) return;
+        if (node.tagName !== 'pre' || !parent || typeof index !== 'number') return;
         const codeEl = node.children.find(
           (c): c is Element => c.type === 'element' && c.tagName === 'code',
         );
         if (!codeEl) return;
+        // Skip math blocks. remark-math emits display math as
+        // <pre><code class="language-math math-display">; without this guard
+        // we would re-render it as shiki plain text and rehypeKatex (which
+        // runs later) would never turn it into katex-display.
+        const codeClasses = (codeEl.properties?.className ?? []) as string[];
+        if (codeClasses.includes('language-math')) return;
         const raw = collectText(codeEl);
         const lang = langFromCodeEl(codeEl);
         const useLang = shiki.getLoadedLanguages().includes(lang) ? lang : 'text';
@@ -679,14 +692,22 @@ export function shikiPlugin(shiki: ShikiLike, theme: ShikiTheme): Plugin {
           html = `<pre><code>${raw.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</code></pre>`;
         }
         const frag = fromHtml(html, { fragment: true });
+        const root = frag.children[0];
+        // shiki v4 emits `class="shiki <theme>"` but not a `language-*`
+        // class; restore it on the <pre> so CSS can target a specific language.
+        if (lang && root && root.type === 'element') {
+          const el = root as Element;
+          const cls = (el.properties?.className ?? []) as string[];
+          const langClass = `language-${lang}`;
+          if (!cls.includes(langClass)) {
+            el.properties = { ...el.properties, className: [...cls, langClass] };
+          }
+        }
         // shiki's HTML has no source positions; copy the original pre's
         // position onto the replacement so lineNumbersPlugin (which runs
         // later) can stamp data-line for scroll sync and the TOC.
-        if (node.position) {
-          const root = frag.children[0];
-          if (root && root.type === 'element') {
-            (root as Element & { position?: typeof node.position }).position = node.position;
-          }
+        if (node.position && root && root.type === 'element') {
+          (root as Element & { position?: typeof node.position }).position = node.position;
         }
         (parent.children as Nodes[]).splice(index, 1, ...(frag.children as ElementContent[]));
       });
@@ -695,14 +716,20 @@ export function shikiPlugin(shiki: ShikiLike, theme: ShikiTheme): Plugin {
 }
 ```
 
-Note: shiki's `codeToHtml` output for a fenced block is a `<pre>` with the `language-*` and theme classes already set, so the replacement preserves both. The position copy is what lets the line-number plugin (registered after this one) reach code blocks.
+Two things are not obvious from the shiki docs and both were required for the
+tests to pass: the math-block guard (display math arrives here as a `pre` with
+`language-math` before rehypeKatex sees it) and the `language-*` class restore
+(shiki v4 drops the language class from its `codeToHtml` output). The position
+copy is what lets the line-number plugin, registered after this one, reach
+code blocks.
 
 - [ ] **Step 5: Write the pipeline**
 
 Create `src/lib/preview/pipeline.ts`:
 
 ```ts
-import { unified } from 'unified';
+import { unified, type Plugin } from 'unified';
+import type { Root } from 'mdast';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -716,6 +743,11 @@ import { lineNumbersPlugin } from './lineNumbers';
 import { initShiki, shikiPlugin, type ShikiTheme } from './shiki';
 
 export type PreviewTheme = 'light' | 'dark';
+
+// remark-footnotes@4 ships against unified@10/@types/mdast@3, whose
+// Transformer type is not assignable to unified@11's. The runtime plugin is
+// compatible; bridge the version skew with a cast.
+const footnote: Plugin<[], Root, Root> = remarkFootnote as unknown as Plugin<[], Root, Root>;
 
 const THEME_MAP: Record<PreviewTheme, ShikiTheme> = {
   light: 'github-light',
@@ -739,19 +771,21 @@ export async function renderMarkdown(
     .use(remarkParse)
     .use(remarkGfm)
     .use(remarkMath)
-    .use(remarkFootnote)
-    .use(remarkRehype)
+    .use(footnote)
+    .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeRaw)
     .use(shikiPlugin(shiki, THEME_MAP[opts.theme]))
     .use(lineNumbersPlugin)
-    .use(rehypeKatex, { throwOnError: false })
+    // rehype-katex never throws: it catches KaTeX errors and emits a
+    // katex-error fallback, so no throwOnError option is needed (nor accepted).
+    .use(rehypeKatex)
     .use(rehypeStringify);
   const result = await processor.process(text);
   return String(result);
 }
 ```
 
-Plugin order matters: `shikiPlugin` runs before `lineNumbersPlugin`, so by the time line numbers are stamped, code blocks are the shiki-produced `<pre>` elements. `lineNumbersPlugin` also runs before `rehypeKatex`, which is the last transform before stringify.
+Plugin order matters: `shikiPlugin` runs before `lineNumbersPlugin`, so by the time line numbers are stamped, code blocks are the shiki-produced `<pre>` elements. `lineNumbersPlugin` also runs before `rehypeKatex`, which is the last transform before stringify. `allowDangerousHtml: true` on remarkRehype is required or remark-rehype drops the raw HTML nodes that rehypeRaw then turns into real elements.
 
 - [ ] **Step 6: Run the tests to verify they pass**
 
