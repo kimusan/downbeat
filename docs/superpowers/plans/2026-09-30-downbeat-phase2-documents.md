@@ -1047,7 +1047,7 @@ function scheduleSessionSave() {
   }, 400);
 }
 ```
-Call `scheduleSessionSave()` from `doOpen`, `doSave`, `doSaveAs`, `closeTab`, and after `store.setActive` (wrap the TabBar `onActivate` handler: `(t) => { store.setActive(t); scheduleSessionSave(); }`) and after the `onView` handler.
+Call `scheduleSessionSave()` from `doOpen`, `openPath`, `doSave`, `doSaveAs`, `closeTab` (after the close succeeds), and after `store.setActive` (wrap the TabBar `onActivate` handler: `(t) => { store.setActive(t); scheduleSessionSave(); }`) and after the `onView` handler.
 
 - [ ] **Step 4: Run check and test**
 
