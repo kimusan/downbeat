@@ -4,6 +4,8 @@
   import type { ViewMode } from './types';
   import type * as monaco from 'monaco-editor';
   import './preview-bridge.css';
+  import { lineAtOffset, topForLine, type LineStamp } from '../sync/sync';
+  import { Range } from 'monaco-editor';
 
   let {
     content,
@@ -64,12 +66,26 @@
       onCursorChange(ev.position.lineNumber, ev.position.column);
     });
     e.focus();
+    const scrollSub = e.onDidScrollChange(onEditorScroll);
     return () => {
       contentSub.dispose();
       cursorSub.dispose();
+      scrollSub.dispose();
       e.dispose();
       editor = null;
     };
+  });
+
+  $effect(() => {
+    void previewEl;
+    if (previewEl) previewEl.addEventListener('scroll', onPreviewScroll, { passive: true });
+    return () => { previewEl?.removeEventListener('scroll', onPreviewScroll); };
+  });
+
+  // Re-read stamps whenever the preview HTML changes (content edits, open, theme).
+  $effect(() => {
+    void previewHtml;
+    refreshStamps();
   });
 
   // Keep the monaco model in sync when content changes from outside the editor.
@@ -90,6 +106,79 @@
     void theme;
     setEditorTheme(theme);
   });
+
+  // --- scroll sync ---
+  // A transient guard suppresses the scroll event our own programmatic scroll
+  // produces on the other pane, so the panes do not chase each other. It is
+  // deliberately NOT a sticky "last driver" latch: with a latch, the first
+  // editor scroll would set driver='editor' and onPreviewScroll would early-
+  // return forever, permanently disabling preview->editor sync. Clearing the
+  // guard after a short window restores whichever pane the user scrolls next.
+  let editorProgrammatic = false;
+  let previewProgrammatic = false;
+  let syncTimer: ReturnType<typeof setTimeout> | undefined;
+  const SYNC_DEBOUNCE = 60;
+  const GUARD_MS = 80;
+
+  // Preview block stamps, kept in sync whenever the preview re-renders or the
+  // document loads. Recomputed here (not cached across renders) because block
+  // offsetTops change when content changes.
+  let stamps: LineStamp[] = [];
+
+  function refreshStamps() {
+    if (!previewEl) return;
+    const list: LineStamp[] = [];
+    previewEl.querySelectorAll<HTMLElement>('[data-line]').forEach((el) => {
+      const line = Number(el.dataset.line);
+      if (Number.isFinite(line)) list.push({ line, top: el.offsetTop });
+    });
+    // Defensive: offsetTop and line are both ascending in document order, but
+    // a re-render can race a layout read. Sorting keeps the binary search valid.
+    list.sort((a, b) => (a.line - b.line) || (a.top - b.top));
+    stamps = list;
+  }
+
+  function editorLineAtTop(): number {
+    if (!editor) return 1;
+    const ranges = editor.getVisibleRanges();
+    return ranges.length > 0 ? ranges[0].startLineNumber : 1;
+  }
+
+  function clampScrollTop(el: HTMLElement, top: number): number {
+    const max = Math.max(0, el.scrollHeight - el.clientHeight);
+    return Math.min(Math.max(0, top), max);
+  }
+
+  function syncEditorToPreview() {
+    if (!editor || !previewEl) return;
+    refreshStamps();
+    const line = editorLineAtTop();
+    previewProgrammatic = true;
+    previewEl.scrollTop = clampScrollTop(previewEl, topForLine(stamps, line));
+    setTimeout(() => { previewProgrammatic = false; }, GUARD_MS);
+  }
+
+  function syncPreviewToEditor() {
+    if (!editor || !previewEl) return;
+    refreshStamps();
+    const line = lineAtOffset(stamps, previewEl.scrollTop);
+    editorProgrammatic = true;
+    // Reveal near the top only if the line is not already visible.
+    editor.revealRangeNearTopIfOutsideViewport(new Range(line, 1, line, 1));
+    setTimeout(() => { editorProgrammatic = false; }, GUARD_MS);
+  }
+
+  function onEditorScroll() {
+    if (editorProgrammatic) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncEditorToPreview, SYNC_DEBOUNCE);
+  }
+
+  function onPreviewScroll() {
+    if (previewProgrammatic) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncPreviewToEditor, SYNC_DEBOUNCE);
+  }
 </script>
 
 <!-- Both panes stay mounted; view mode toggles visibility with CSS so the
