@@ -1,30 +1,31 @@
 <script lang="ts">
   import { readFile, writeFile, pickFileToOpen, pickSavePath } from './lib/doc';
   import { type EditorTheme } from './lib/editor/monacoSetup';
+  import { TabsStore } from './lib/tabs/TabsStore.svelte';
   import SplitView from './lib/ui/SplitView.svelte';
   import StatusBar from './lib/ui/StatusBar.svelte';
   import Toolbar from './lib/ui/Toolbar.svelte';
   import { countWords, readingTime } from './lib/ui/stats';
-  import type { ViewMode } from './lib/ui/types';
   import { loadTheme, saveTheme } from './lib/theme/store';
 
-  let path = $state<string | null>(null);
-  let content = $state('');
-  let savedContent = $state('');
+  const store = new TabsStore({ readFile });
+
   let error = $state('');
   let theme = $state<EditorTheme>('light');
-  let view = $state<ViewMode>('split');
-  let cursor = $state({ line: 1, col: 1 });
 
   // Default to the OS color scheme; Task 7 overrides this with the saved preference.
   if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
     theme = 'dark';
   }
 
-  const dirty = $derived(content !== savedContent);
-  const words = $derived(countWords(content));
-  const time = $derived(readingTime(content));
-  const bytes = $derived(new TextEncoder().encode(content).length);
+  const active = $derived(store.active);
+  const dirty = $derived(!!active?.dirty);
+  const words = $derived(active ? countWords(active.content) : 0);
+  const time = $derived(active ? readingTime(active.content) : '0 min');
+  const bytes = $derived(active ? new TextEncoder().encode(active.content).length : 0);
+  const path = $derived(active?.path ?? null);
+  const activeView = $derived(active?.view ?? null);
+  const cursor = $derived(active?.cursor ?? { line: 1, col: 1 });
 
   // Keep the document root in sync so global css vars and preview styles flip.
   $effect(() => {
@@ -45,23 +46,23 @@
     const picked = await pickFileToOpen();
     if (!picked) return;
     error = '';
-    try {
-      content = await readFile(picked);
-      savedContent = content;
-      path = picked;
-    } catch (e) { error = String(e); }
+    try { await store.open(picked); } catch (e) { error = String(e); }
   }
   async function doSave() {
-    if (!path) return;
+    const tab = store.active;
+    if (!tab) return;
     error = '';
-    try { await writeFile(path, content); savedContent = content; }
+    if (!tab.path) { doSaveAs(); return; }
+    try { await writeFile(tab.path, tab.content); tab.savedContent = tab.content; }
     catch (e) { error = String(e); }
   }
   async function doSaveAs() {
-    const picked = await pickSavePath(path ? path.split(/[\\/]/).pop() : 'untitled.md');
+    const tab = store.active;
+    if (!tab) return;
+    const picked = await pickSavePath(tab.path ? tab.path.split(/[\\/]/).pop() : 'untitled.md');
     if (!picked) return;
     error = '';
-    try { await writeFile(picked, content); savedContent = content; path = picked; }
+    try { await writeFile(picked, tab.content); tab.path = picked; tab.savedContent = tab.content; }
     catch (e) { error = String(e); }
   }
 
@@ -72,9 +73,6 @@
     }
   }
   window.addEventListener('keydown', onKeyDown);
-
-  function setContent(v: string) { content = v; }
-  function setCursor(line: number, col: number) { cursor = { line, col }; }
 </script>
 
 {#if error}<div class="error-bar">{error}</div>{/if}
@@ -82,21 +80,17 @@
   {path}
   {dirty}
   {theme}
-  {view}
+  view={activeView ?? 'split'}
   onOpen={doOpen}
   onSave={doSave}
   onSaveAs={doSaveAs}
   onTheme={(t) => { theme = t; void saveTheme(t); }}
-  onView={(v) => (view = v)}
+  onView={(v) => { if (store.active) store.active.view = v; }}
 />
-{#if content || path}
-  <SplitView
-    {content}
-    {theme}
-    {view}
-    onContentChange={setContent}
-    onCursorChange={setCursor}
-  />
+{#if store.tabs.length === 0}
+  <div class="empty">Open a file to begin.</div>
+{:else}
+  <SplitView model={store.active!} {theme} />
 {/if}
 <StatusBar
   line={cursor.line}
@@ -112,4 +106,5 @@
      #app is now the flex column (see app.css), so no flex is needed on body. */
   :global(body) { overflow: hidden; }
   .error-bar { background: #f8514933; color: #da3633; padding: 6px 12px; font-size: 13px; }
+  .empty { padding: 24px; color: var(--muted, #656d76); }
 </style>

@@ -1,46 +1,30 @@
 <script lang="ts">
-  import { createEditor, setEditorTheme, type EditorTheme } from '../editor/monacoSetup';
   import { renderMarkdown } from '../preview/pipeline';
-  import type { ViewMode } from './types';
-  import type * as monaco from 'monaco-editor';
+  import { setEditorTheme, type EditorTheme } from '../editor/monacoSetup';
+  import type { TabModel } from '../tabs/TabModel.svelte';
   import './preview-bridge.css';
   import { lineAtOffset, topForLine, prepareStamps, type LineStamp } from '../sync/sync';
   import { Range } from 'monaco-editor';
 
   let {
-    content,
+    model,
     theme,
-    view = 'split',
-    onContentChange = () => {},
-    onCursorChange = () => {},
   } = $props<{
-    content: string;
+    model: TabModel;
     theme: EditorTheme;
-    view?: ViewMode;
-    onContentChange?: (value: string) => void;
-    onCursorChange?: (line: number, col: number) => void;
   }>();
 
   let editorEl = $state<HTMLDivElement | null>(null);
   let previewEl = $state<HTMLElement | null>(null);
-  // $state (not a plain let): the content/layout effects depend on `editor`
-  // being assigned. Svelte 5 does not deep-proxy a Monaco instance (its
-  // prototype is not Object.prototype), so this is for effect dependency only.
-  let editor = $state<monaco.editor.IStandaloneCodeEditor | null>(null);
   let previewHtml = $state('');
 
-  const previewVisible = $derived(view === 'split' || view === 'preview');
-  const editorVisible = $derived(view === 'split' || view === 'editor');
+  const previewVisible = $derived(model.view === 'split' || model.view === 'preview');
+  const editorVisible = $derived(model.view === 'split' || model.view === 'editor');
 
-  // Preview render: bump a sequence, debounce, paint only the newest result.
-  // The sequence check replaces an in-flight guard, which would drop a render
-  // and leave stale HTML on screen after fast typing. previewVisible is a
-  // dep (not just a runtime check) so the preview refreshes when it is shown
-  // again after being hidden in editor-only mode.
   let renderSeq = 0;
   let renderTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
-    void content;
+    void model.content;
     void theme;
     void previewVisible;
     clearTimeout(renderTimer);
@@ -48,39 +32,35 @@
     renderTimer = setTimeout(async () => {
       if (!previewVisible) return;
       try {
-        const html = await renderMarkdown(content, { theme });
+        const html = await renderMarkdown(model.content, { theme });
         if (seq === renderSeq) previewHtml = html;
       } catch {
-        // Leave the last successful render in place; the pipeline does not
-        // throw today, this just avoids an unhandled rejection.
+        // Leave the last successful render in place.
       }
     }, 100);
     return () => clearTimeout(renderTimer);
   });
 
-  $effect(() => { void view; if (editor) editor.layout(); });
+  $effect(() => { void model.view; if (model.editor) model.editor.layout(); });
 
-  // Create the editor once per editor element. Nothing below reads content or
-  // theme, so typing and theme switches do not tear down and rebuild Monaco;
-  // content and theme are applied by their own effects further down.
+  // Adopt the model's editor into this element. The model creates the Monaco
+  // instance once; switching tabs binds a different model to the same host,
+  // disposing the previous model's editor in its cleanup. `m` is captured
+  // because the cleanup runs AFTER the `model` prop has been updated to the
+  // new tab; using the prop directly there would dispose the NEW model and
+  // leak the old Monaco editor.
   $effect(() => {
-    if (!editorEl) return;
-    const e = createEditor(editorEl, 'light');
-    editor = e;
-    const contentSub = e.onDidChangeModelContent(() => {
-      onContentChange(e.getValue());
-    });
-    const cursorSub = e.onDidChangeCursorPosition((ev) => {
-      onCursorChange(ev.position.lineNumber, ev.position.column);
-    });
-    e.focus();
-    const scrollSub = e.onDidScrollChange(onEditorScroll);
+    const m = model;
+    const el = editorEl;
+    if (!el) return;
+    m.editorEl = el;
+    m.ensureEditor();
+    const editor = m.editor;
+    const scrollSub = editor?.onDidScrollChange(onEditorScroll);
     return () => {
-      contentSub.dispose();
-      cursorSub.dispose();
-      scrollSub.dispose();
-      e.dispose();
-      editor = null;
+      scrollSub?.dispose();
+      m.editorEl = null;
+      m.detach();
     };
   });
 
@@ -90,30 +70,19 @@
     return () => { previewEl?.removeEventListener('scroll', onPreviewScroll); };
   });
 
-  // Re-read stamps whenever the preview HTML changes (content edits, open, theme).
   $effect(() => {
     void previewHtml;
     refreshStamps();
   });
 
-  // Keep the monaco model in sync when content changes from outside the editor.
-  // Also sets the initial value on mount (runs after the create effect above).
+  // Keep the monaco model value in sync with external content sets.
   $effect(() => {
-    void content;
-    if (editor) {
-      const model = editor.getModel();
-      if (model && model.getValue() !== content) {
-        editor.setValue(content);
-      }
-    }
+    void model.content;
+    const e = model.editor;
+    if (e && e.getValue() !== model.content) e.setValue(model.content);
   });
 
-  // Apply the monaco theme on mount and on every app theme change.
-  // setEditorTheme is global, so one call covers the current editor.
-  $effect(() => {
-    void theme;
-    setEditorTheme(theme);
-  });
+  $effect(() => { void theme; setEditorTheme(theme); });
 
   // --- scroll sync ---
   // A transient guard suppresses the scroll event our own programmatic scroll
@@ -147,8 +116,8 @@
   }
 
   function editorLineAtTop(): number {
-    if (!editor) return 1;
-    const ranges = editor.getVisibleRanges();
+    if (!model.editor) return 1;
+    const ranges = model.editor.getVisibleRanges();
     return ranges.length > 0 ? ranges[0].startLineNumber : 1;
   }
 
@@ -158,7 +127,7 @@
   }
 
   function syncEditorToPreview() {
-    if (!editor || !previewEl) return;
+    if (!model.editor || !previewEl) return;
     refreshStamps();
     const line = editorLineAtTop();
     previewProgrammatic = true;
@@ -167,12 +136,12 @@
   }
 
   function syncPreviewToEditor() {
-    if (!editor || !previewEl) return;
+    if (!model.editor || !previewEl) return;
     refreshStamps();
     const line = lineAtOffset(byTop, previewEl.scrollTop);
     editorProgrammatic = true;
     // Reveal near the top only if the line is not already visible.
-    editor.revealRangeNearTopIfOutsideViewport(new Range(line, 1, line, 1));
+    model.editor.revealRangeNearTopIfOutsideViewport(new Range(line, 1, line, 1));
     setTimeout(() => { editorProgrammatic = false; }, GUARD_MS);
   }
 
@@ -199,6 +168,7 @@
     class="pane editor-pane"
     class:hidden={!editorVisible}
     class:split-edge={editorVisible && previewVisible}
+    style={previewVisible && editorVisible ? `flex: 0 0 ${model.ratio * 100}%` : undefined}
   ></div>
   <div
     bind:this={previewEl}
