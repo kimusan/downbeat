@@ -124,8 +124,11 @@
 
   async function openPath(p: string) {
     error = '';
-    try { await store.open(p); await noteRecent(p); }
-    catch (e) { error = String(e); }
+    try {
+      await store.open(p);
+      await noteRecent(p);
+      scheduleSessionSave();
+    } catch (e) { error = String(e); }
   }
 
   async function doOpen() {
