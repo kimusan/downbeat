@@ -2072,7 +2072,7 @@ Expected: all of the above hold with no console errors.
 - [ ] **Step 3: Commit**
 
 ```bash
-git add -A
+git add samples/markdown-syntax.md
 git commit -m "docs: add markdown-syntax sample document
 
 A reference document that exercises every phase 1 feature:
