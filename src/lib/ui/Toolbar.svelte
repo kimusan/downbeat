@@ -6,37 +6,44 @@
     path,
     dirty,
     theme,
-    view,
+    activeView,
+    hasTab,
     onOpen,
     onSave,
     onSaveAs,
+    onNew,
+    onNewWindow,
     onTheme,
     onView,
   } = $props<{
     path: string | null;
     dirty: boolean;
     theme: EditorTheme;
-    view: ViewMode;
+    activeView: ViewMode | null;
+    hasTab: boolean;
     onOpen: () => void;
     onSave: () => void;
     onSaveAs: () => void;
+    onNew: () => void;
+    onNewWindow: () => void;
     onTheme: (t: EditorTheme) => void;
     onView: (v: ViewMode) => void;
   }>();
 
   const modes: ViewMode[] = ['editor', 'split', 'preview'];
-  const fileName = $derived(path ? path.split(/[\\/]/).pop() : '');
 </script>
 
 <div class="toolbar">
+  <button onclick={onNew}>New</button>
   <button onclick={onOpen}>Open</button>
-  <button onclick={onSave} disabled={!dirty && !!path}>Save</button>
-  <button onclick={onSaveAs}>Save As</button>
+  <button onclick={onSave} disabled={!dirty}>Save</button>
+  <button onclick={onSaveAs} disabled={!hasTab}>Save As</button>
+  <button onclick={onNewWindow} disabled={!hasTab}>Window</button>
   <span class="spacer"></span>
-  {#if path}<span class="title" title={path}>{dirty ? '• ' : ''}{fileName}</span>{/if}
-  <div class="modes" role="group" aria-label="View mode">
+  {#if path}<span class="title" title={path}>{dirty ? '• ' : ''}{path.split(/[\\/]/).pop()}</span>{/if}
+  <div class="modes" role="group" aria-label="View mode" class:disabled={!hasTab}>
     {#each modes as m}
-      <button class:active={view === m} onclick={() => onView(m)}>{m}</button>
+      <button class:active={activeView === m} onclick={() => onView(m)}>{m}</button>
     {/each}
   </div>
   <button class="theme" onclick={() => onTheme(theme === 'dark' ? 'light' : 'dark')}>
@@ -56,6 +63,7 @@
   .modes { display: flex; border: 1px solid var(--border, #d0d7de); border-radius: 6px; overflow: hidden; }
   .modes button { border: none; background: transparent; padding: 4px 10px; cursor: pointer; }
   .modes button.active { background: var(--border, #d0d7de); }
+  .modes.disabled { opacity: 0.5; pointer-events: none; }
   button { cursor: pointer; padding: 4px 10px; }
   button:disabled { opacity: 0.5; cursor: default; }
 </style>

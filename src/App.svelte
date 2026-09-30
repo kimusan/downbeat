@@ -2,11 +2,14 @@
   import { readFile, writeFile, pickFileToOpen, pickSavePath } from './lib/doc';
   import { type EditorTheme } from './lib/editor/monacoSetup';
   import { TabsStore } from './lib/tabs/TabsStore.svelte';
+  import type { TabModel } from './lib/tabs/TabModel.svelte';
   import { loadSession, addRecent, saveSession, type Session } from './lib/tabs/session';
   import SplitView from './lib/ui/SplitView.svelte';
   import HomeView from './lib/ui/HomeView.svelte';
   import StatusBar from './lib/ui/StatusBar.svelte';
+  import TabBar from './lib/ui/TabBar.svelte';
   import Toolbar from './lib/ui/Toolbar.svelte';
+  import { ask } from '@tauri-apps/plugin-dialog';
   import { countWords, readingTime } from './lib/ui/stats';
   import { loadTheme, saveTheme } from './lib/theme/store';
 
@@ -100,6 +103,8 @@
     } catch (e) { error = String(e); }
   }
 
+  async function closeTab(tab: TabModel) { if (tab.dirty) { const ok = await ask('Discard unsaved changes in ' + (tab.path ?? 'Untitled') + '?', { kind: 'warning', okLabel: 'Discard' }); if (!ok) return; } await store.close(tab); }
+
   function onKeyDown(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
       e.preventDefault();
@@ -114,13 +119,19 @@
   {path}
   {dirty}
   {theme}
-  view={activeView ?? 'split'}
+  activeView={activeView}
+  hasTab={store.tabs.length > 0}
   onOpen={doOpen}
   onSave={doSave}
   onSaveAs={doSaveAs}
+  onNew={() => store.newUntitled()}
+  onNewWindow={() => { /* Task 6 wires this */ }}
   onTheme={(t) => { theme = t; void saveTheme(t); }}
   onView={(v) => { if (store.active) store.active.view = v; }}
 />
+{#if store.tabs.length > 0}
+  <TabBar tabs={store.tabs} active={store.active} onActivate={(t) => store.setActive(t)} onClose={closeTab} />
+{/if}
 {#if store.tabs.length === 0}
   {#if session}
     <HomeView recent={session.recent} onOpen={openPath} onPick={doOpen} onNew={() => store.newUntitled()} />
