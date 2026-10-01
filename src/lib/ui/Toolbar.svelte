@@ -15,6 +15,8 @@
     onNewWindow,
     onTheme,
     onView,
+    zen,
+    onZen,
   } = $props<{
     path: string | null;
     dirty: boolean;
@@ -28,6 +30,8 @@
     onNewWindow: () => void;
     onTheme: (t: EditorTheme) => void;
     onView: (v: ViewMode) => void;
+    zen: boolean;
+    onZen: () => void;
   }>();
 
   const modes: ViewMode[] = ['editor', 'split', 'preview'];
@@ -49,6 +53,7 @@
   <button class="theme" onclick={() => onTheme(theme === 'dark' ? 'light' : 'dark')}>
     {theme === 'dark' ? 'light' : 'dark'}
   </button>
+  <button class:active={zen} onclick={onZen} title="Zen mode (Esc to exit)">zen</button>
 </div>
 
 <style>
@@ -65,5 +70,6 @@
   .modes button.active { background: var(--border, #d0d7de); }
   .modes.disabled { opacity: 0.5; pointer-events: none; }
   button { cursor: pointer; padding: 4px 10px; }
+  button.active { background: var(--border, #d0d7de); }
   button:disabled { opacity: 0.5; cursor: default; }
 </style>

@@ -34,3 +34,8 @@ html[data-theme='dark'] {
   --callout-warning: #e3b341; --callout-warning-bg: #41240f33;
   --callout-caution: #ff7b72; --callout-caution-bg: #67060c33;
 }
+
+/* Zen mode hides all chrome except the content. */
+html[data-zen='true'] #app > :is(.toolbar, .error-bar) { display: none; }
+html[data-zen='true'] .tabbar { display: none; }
+html[data-zen='true'] .status { display: none; }

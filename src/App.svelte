@@ -27,6 +27,8 @@
   let error = $state('');
   let theme = $state<EditorTheme>('light');
   let session = $state<Session | null>(null);
+  let zen = $state(false);
+  function toggleZen() { zen = !zen; }
 
   // Default to the OS color scheme; Task 7 overrides this with the saved preference.
   if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
@@ -46,6 +48,11 @@
   $effect(() => {
     void theme;
     document.documentElement.dataset.theme = theme;
+  });
+
+  $effect(() => {
+    void zen;
+    document.documentElement.dataset.zen = zen ? 'true' : 'false';
   });
 
   // One-time load: if the user previously chose a theme, it wins over the OS default.
@@ -283,6 +290,7 @@
   }
 
   function onKeyDown(e: KeyboardEvent) {
+    if (e.key === 'Escape' && zen) { zen = false; return; }
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
       e.preventDefault();
       if (dirty) (path ? doSave() : doSaveAs());
@@ -305,6 +313,8 @@
   onNewWindow={onNewWindow}
   onTheme={(t) => { theme = t; void saveTheme(t); }}
   onView={(v) => { if (store.active) { store.active.view = v; scheduleSessionSave(); } }}
+  zen={zen}
+  onZen={toggleZen}
 />
 {#if store.tabs.length > 0}
   <TabBar tabs={store.tabs} active={store.active} onActivate={(t) => { store.setActive(t); scheduleSessionSave(); }} onClose={closeTab} />
