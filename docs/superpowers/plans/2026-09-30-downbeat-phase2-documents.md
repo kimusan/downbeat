@@ -1350,16 +1350,19 @@ unsaved-changes guard can prompt before any overwrite."
 - Create: `src/lib/ui/ImagePaste.svelte`
 - Modify: `src/App.svelte`
 - Modify: `src/lib/doc.ts`
+- Modify: `src/lib/tabs/TabModel.svelte.ts`
+- Modify: `src/lib/tabs/tabs.test.ts`
 - Modify: `src-tauri/src/lib.rs`
 - Modify: `samples/markdown-syntax.md`
 
 **Interfaces:**
-- Consumes: `getCurrentWindow().onDragDropEvent`; `ask`; `invoke` (`write_file_bytes`); `TabsStore`, `TabModel`.
-- Produces: dropping `.md` files on the window opens them; pasting an image in the editor of a named document writes a file next to the document and inserts a markdown image link; closing the window with unsaved changes asks first.
+- Consumes: `getCurrentWindow().onDragDropEvent`; `ask`; `invoke` (`write_file_bytes`); `TabsStore`, `TabModel`, `watch` (App-level, Task 7).
+- Produces: dropping `.md` files on the window opens them; pasting an image in the editor of a named document writes a file next to the document and inserts a markdown image link; closing the window with unsaved changes asks first; an external change to a **dirty** tab prompts (reload-discard or keep edits) and reloads silently only for a **clean** tab; restored tabs are file-watched so the same behavior holds after a relaunch.
+- New: `TabModel.reload(v: string): void` — apply an external value the user has accepted: sets content **and** savedContent (so the tab is no longer dirty), clears `isExternal`, and updates the live editor if present.
 
 - [ ] **Step 1: Add write_file_bytes to Rust and writeImage to doc.ts**
 
-Add to `src-tauri/src/lib.rs`:
+Add to `src-tauri/src/lib.rs` (after `write_file`):
 ```rust
 #[tauri::command]
 fn write_file_bytes(path: String, data: Vec<u8>) -> Result<(), String> {
@@ -1375,7 +1378,37 @@ export async function writeImage(path: string, data: Uint8Array): Promise<void> 
 }
 ```
 
-- [ ] **Step 2: Add drag and drop to App**
+- [ ] **Step 2: Add `TabModel.reload` with a failing test**
+
+Add to `src/lib/tabs/tabs.test.ts` (after the existing `setContent on a dirty tab` test):
+```ts
+test('reload applies an external value, clears dirty and isExternal', async () => {
+  const store = makeStore(async () => 'original');
+  const tab = await store.open('a.md');
+  tab.content = 'my edit';
+  expect(tab.dirty).toBe(true);
+  tab.isExternal = true;
+  tab.reload('from-disk');
+  expect(tab.content).toBe('from-disk');
+  expect(tab.savedContent).toBe('from-disk');
+  expect(tab.dirty).toBe(false);
+  expect(tab.isExternal).toBe(false);
+});
+```
+
+Add the method to `src/lib/tabs/TabModel.svelte.ts` (after `setContent`):
+```ts
+  // Apply a value the user has accepted from disk: clears the dirty state
+  // and the external flag so a later save does not fight the reload.
+  reload(v: string): void {
+    if (this.editor && this.editor.getValue() !== v) this.editor.setValue(v);
+    this.content = v;
+    this.savedContent = v;
+    this.isExternal = false;
+  }
+```
+
+- [ ] **Step 3: Add drag and drop to App**
 
 In `src/App.svelte`, add a one-time `$effect`:
 ```ts
@@ -1397,7 +1430,7 @@ $effect(() => {
 });
 ```
 
-- [ ] **Step 3: Create ImagePaste**
+- [ ] **Step 4: Create ImagePaste**
 
 Create `src/lib/ui/ImagePaste.svelte`:
 ```svelte
@@ -1446,7 +1479,55 @@ Create `src/lib/ui/ImagePaste.svelte`:
 <!-- no DOM output -->
 ```
 
-- [ ] **Step 4: Mount ImagePaste and the unsaved-close guard in App**
+- [ ] **Step 5: External-change prompt in the file-changed listener**
+
+The Task 7 listener currently reloads a clean tab and only sets `tab.isExternal = true` for a dirty tab. Extend it so a dirty tab is prompted (spec: "prompts if it has unsaved edits"). Replace the Task 7 listener body's dirty/clean handling with:
+```ts
+      const tab = store.tabs.find((t) => t.path === e.payload.path);
+      if (!tab) return;
+      if (tab.dirty) {
+        void (async () => {
+          const reload = await ask(
+            `${tab.path} changed on disk. Reload and discard your edits?`,
+            { kind: 'warning', okLabel: 'Reload', cancelLabel: 'Keep edits' },
+          );
+          if (reload) {
+            const fresh = await readFile(e.payload.path);
+            tab.reload(fresh);
+          } else {
+            tab.isExternal = true;
+          }
+        })();
+        return;
+      }
+      void readFile(e.payload.path)
+        .then((fresh) => tab.setContent(fresh))
+        .catch(() => {});
+```
+The `active` flag guard and the listener registration stay as Task 7 wrote them.
+
+- [ ] **Step 6: Watch restored tabs**
+
+In the restore `$effect`'s coordinator branch, the loop already does `const tab = await store.open(wt.path);` then sets `view`/`ratio`. Add `void watch(wt.path);` after `tab.ratio = wt.ratio;`. The `recent[0]` fallback uses `store.load`, which opens the file without watching, so add `void watch(session!.recent[0].path);` right after that `await store.load(...)` too. Concretely:
+```ts
+        if (entry?.tabs?.length) {
+          for (const wt of entry.tabs) {
+            try {
+              const tab = await store.open(wt.path);
+              tab.view = wt.view;
+              tab.ratio = wt.ratio;
+              void watch(wt.path);
+            } catch { /* skip unreadable files */ }
+          }
+          ...
+        } else if (session!.recent.length > 0) {
+          await store.load([session!.recent[0].path]);
+          void watch(session!.recent[0].path);
+        }
+```
+`watch` is the Task 7 App-level helper (idempotent via the Rust early-return), so calling it again is safe.
+
+- [ ] **Step 7: Mount ImagePaste and the unsaved-close guard in App**
 
 In `src/App.svelte`:
 - Add `import ImagePaste from './lib/ui/ImagePaste.svelte';`
@@ -1466,7 +1547,7 @@ $effect(() => {
 });
 ```
 
-- [ ] **Step 5: Add an image reference to the sample doc**
+- [ ] **Step 8: Add an image reference to the sample doc**
 
 Append to `samples/markdown-syntax.md`:
 ```md
@@ -1477,21 +1558,24 @@ Append to `samples/markdown-syntax.md`:
 ```
 (References a path that does not exist in this phase; the preview shows a broken image gracefully. Do not add a binary asset now.)
 
-- [ ] **Step 6: Run check, test, and cargo check**
+- [ ] **Step 9: Run check, test, and cargo check**
 
 Run: `npm run check && npm run test && (cd src-tauri && cargo check)`
-Expected: all pass. (Drag/drop, image paste, and the close guard need a display; human-verify.)
+Expected: all pass including the new `reload` test. (Drag/drop, image paste, the close guard, and the external-change prompt need a display; human-verify.)
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 10: Commit**
 
 ```bash
-git add src/lib/ui/ImagePaste.svelte src/App.svelte src/lib/doc.ts src-tauri/src/lib.rs samples/markdown-syntax.md
-git commit -m "feat: drag and drop open, image paste, and unsaved-close guard
+git add src/lib/ui/ImagePaste.svelte src/App.svelte src/lib/doc.ts src/lib/tabs/TabModel.svelte.ts src/lib/tabs/tabs.test.ts src-tauri/src/lib.rs samples/markdown-syntax.md
+git commit -m "feat: drag and drop open, image paste, and unsaved-changes guards
 
 Dropping a .md file on the window opens it as a tab. Pasting an image
 into a named document writes it next to the file and inserts a markdown
 image link at the cursor. Closing a window with unsaved changes asks
-before proceeding. Add a sample image reference to the reference doc."
+before proceeding. An external change to a dirty tab now prompts
+(reload-and-discard or keep edits) instead of silently flagging, and
+restored tabs are watched so the same behavior holds after a relaunch.
+Add a sample image reference to the reference doc."
 ```
 
 ---
