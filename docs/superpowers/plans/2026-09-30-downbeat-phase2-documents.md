@@ -1457,8 +1457,9 @@ Create `src/lib/ui/ImagePaste.svelte`:
           const ext = file.type.split('/')[1] ?? 'png';
           const fileName = `${base}-img-${Date.now().toString(36)}.${ext}`;
           await writeImage(fileName, bytes);
+          if (!m.editor) return; // tab may have switched (and been detached) during the write
           const rel = `./${fileName.split(/[\\/]/).pop()}`;
-          const pos = m.editor!.getPosition();
+          const pos = m.editor.getPosition();
           if (!pos) return;
           const md = `\n![image](${rel})\n`;
           m.editor!.executeEdits('paste-image', [
