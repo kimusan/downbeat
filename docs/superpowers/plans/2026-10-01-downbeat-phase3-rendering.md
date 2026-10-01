@@ -95,7 +95,7 @@ import type { Root } from 'mdast';
 import { visit } from 'unist-util-visit';
 
 const TYPES = ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'];
-const MARKER = new RegExp(`^\\[!(${TYPES.join('|')})\\]\\s*$`, 'i');
+const MARKER = new RegExp(`^\\[!(${TYPES.join('|')})\\]`, 'i');
 
 // A blockquote whose first paragraph is exactly `[!TYPE]` becomes a callout:
 // the marker is stripped and the blockquote is tagged so CSS can style it.
