@@ -344,7 +344,7 @@ reference app's focus mode."
 - Modify: `src/lib/ui/Toolbar.svelte`
 - Modify: `src/lib/ui/SplitView.svelte`
 - Modify: `src/lib/theme/store.ts`
-- Modify: `src/app.css`
+- Modify: `src/lib/preview/preview.css`
 
 **Interfaces:**
 - Consumes: the existing settings store (`src/lib/theme/store.ts` currently persists `theme`).
@@ -388,17 +388,23 @@ In `src/App.svelte`:
   const BASE_FONT_SIZE = 14;
   const BASE_LINE_HEIGHT = 22;
 
+  // setZoom only mutates state + persists; a reactive effect below applies the
+  // scale to the active editor. That keeps the editor correct after a tab
+  // switch / editor adoption, not just on the zoom action.
   function setZoom(z: number) {
     contentZoom = Math.min(1.6, Math.max(0.8, Math.round(z * 10) / 10));
     void saveZoom(contentZoom);
-    const ed = store.active?.editor;
-    if (ed) {
-      ed.updateOptions({
-        fontSize: Math.round(BASE_FONT_SIZE * contentZoom * 10) / 10,
-        lineHeight: Math.round(BASE_LINE_HEIGHT * contentZoom * 10) / 10,
-      });
-    }
   }
+
+  $effect(() => {
+    void contentZoom;
+    const ed = store.active?.editor;
+    if (!ed) return;
+    ed.updateOptions({
+      fontSize: Math.round(BASE_FONT_SIZE * contentZoom * 10) / 10,
+      lineHeight: Math.round(BASE_LINE_HEIGHT * contentZoom * 10) / 10,
+    });
+  });
 ```
 - Pass `onZoomIn={() => setZoom(contentZoom + 0.1)}`, `onZoomOut={() => setZoom(contentZoom - 0.1)}`, `onResetZoom={() => setZoom(1)}`, `zoomPct={Math.round(contentZoom * 100)}` to Toolbar.
 
@@ -419,10 +425,19 @@ In `src/lib/ui/SplitView.svelte`:
     onZoomBy(e.deltaY < 0 ? 0.1 : -0.1);
   }
 ```
-In `src/app.css`, add:
+Apply the scale in `src/lib/preview/preview.css`. Its base rule currently sets a fixed size:
 ```css
-.preview { font-size: calc(16px * var(--content-zoom, 1)); }
+.preview {
+  font-size: 16px;
+  line-height: 1.6;
+  /* ...other base preview declarations... */
+}
 ```
+Replace the fixed `font-size: 16px;` in that `.preview` rule with:
+```css
+  font-size: calc(16px * var(--content-zoom, 1));
+```
+(Keep `line-height: 1.6;` and every other declaration in that rule unchanged.) Do NOT add the rule to app.css: preview.css is loaded after app.css in the bundle, so an identical-specificity `.preview` rule in app.css would be overridden by this one and the preview would never scale.
 In `src/App.svelte`, pass `onZoomBy={(d) => setZoom(contentZoom + d)}` to `<SplitView>`.
 
 - [ ] **Step 4: Add the zoom buttons to Toolbar**
@@ -442,7 +457,7 @@ Expected: check 0 errors; tests pass. (Visual zoom + Ctrl+scroll is human-verify
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/App.svelte src/lib/ui/Toolbar.svelte src/lib/ui/SplitView.svelte src/lib/theme/store.ts src/app.css
+git add src/App.svelte src/lib/ui/Toolbar.svelte src/lib/ui/SplitView.svelte src/lib/theme/store.ts src/lib/preview/preview.css
 git commit -m "feat: content zoom for preview and editor
 
 A zoom control (toolbar +/- and Ctrl+scroll over the preview) scales both
