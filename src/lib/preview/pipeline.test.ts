@@ -59,9 +59,27 @@ describe('renderMarkdown', () => {
     expect(html).toContain('katex-display');
   });
 
-  it('renders embedded html (raw)', async () => {
+  it('renders embedded html (raw) and preserves its class', async () => {
     const html = await renderMarkdown('<div class="x">hi</div>', { theme: 'light' });
     expect(html).toContain('<div class="x">hi</div>');
+  });
+
+  it('strips script tags from embedded html', async () => {
+    const html = await renderMarkdown('before <script>evil()</script> after', { theme: 'light' });
+    expect(html).not.toContain('<script');
+    expect(html).toContain('before');
+    expect(html).toContain('after');
+  });
+
+  it('strips event handlers from embedded html', async () => {
+    const html = await renderMarkdown('<img src="x.png" onerror="alert(1)">', { theme: 'light' });
+    expect(html).not.toContain('onerror');
+    expect(html).toContain('x.png');
+  });
+
+  it('strips javascript: hrefs from embedded html', async () => {
+    const html = await renderMarkdown('<a href="javascript:alert(1)">x</a>', { theme: 'light' });
+    expect(html).not.toContain('javascript:');
   });
 
   it('highlights fenced code with shiki and keeps the language class', async () => {

@@ -6,11 +6,26 @@ import remarkMath from 'remark-math';
 import remarkFootnote from 'remark-footnotes';
 import remarkRehype from 'remark-rehype';
 import rehypeRaw from 'rehype-raw';
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import rehypeKatex from 'rehype-katex';
 import rehypeStringify from 'rehype-stringify';
 import 'katex/dist/katex.min.css';
 import { lineNumbersPlugin } from './lineNumbers';
 import { initShiki, shikiPlugin, type ShikiTheme } from './shiki';
+
+// The default schema is GitHub-flavored: it drops classes, inline styles, and
+// data-* attributes. We re-add exactly what our own plugins (shiki coloring,
+// the data-line scroll-sync stamp) and raw HTML users need, and nothing else.
+// This runs BEFORE shiki/katex/lineNumbers, so those trusted outputs are
+// never touched — only the document's raw HTML gets sanitized.
+const baseAttrs = defaultSchema.attributes ?? {};
+const sanitizeSchema = {
+  ...defaultSchema,
+  attributes: {
+    ...baseAttrs,
+    '*': [...(baseAttrs['*'] ?? []), 'className', 'style', 'data*'],
+  },
+};
 
 export type PreviewTheme = 'light' | 'dark';
 
@@ -44,6 +59,7 @@ export async function renderMarkdown(
     .use(footnote)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeRaw)
+    .use(rehypeSanitize, sanitizeSchema)
     .use(shikiPlugin(shiki, THEME_MAP[opts.theme]))
     .use(lineNumbersPlugin)
     // rehype-katex never throws: it catches KaTeX errors and emits a
