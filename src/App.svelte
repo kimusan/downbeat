@@ -74,6 +74,7 @@
       // New window: open just the paths (default view/ratio).
       restored = true;
       void store.load(startupFiles).then(() => {
+        for (const p of startupFiles) void watch(p);
         if (!isCoordinator) {
           void getCurrentWindow().emitTo('main', 'db-windows-ack', {
             label: myLabel,
