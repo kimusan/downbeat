@@ -74,21 +74,26 @@
   // Base editor font size + line height (mirrors EDITOR_OPTIONS in monacoSetup.ts).
   // Monaco 0.57 has no `zoom` option (only a global setZoomLevel with integer
   // steps), so content zoom scales the editor by multiplying its fontSize and
-  // lineHeight, which ARE updatable via updateOptions.
+  // lineHeight, which ARE updatable via updateOptions. The reactive effect
+  // below applies that scale to the active editor, so a newly adopted editor
+  // (tab switch, open) picks up the current zoom instead of staying at 100%.
   const BASE_FONT_SIZE = 14;
   const BASE_LINE_HEIGHT = 22;
 
   function setZoom(z: number) {
     contentZoom = Math.min(1.6, Math.max(0.8, Math.round(z * 10) / 10));
     void saveZoom(contentZoom);
-    const ed = store.active?.editor;
-    if (ed) {
-      ed.updateOptions({
-        fontSize: Math.round(BASE_FONT_SIZE * contentZoom * 10) / 10,
-        lineHeight: Math.round(BASE_LINE_HEIGHT * contentZoom * 10) / 10,
-      });
-    }
   }
+
+  $effect(() => {
+    void contentZoom;
+    const ed = store.active?.editor;
+    if (!ed) return;
+    ed.updateOptions({
+      fontSize: Math.round(BASE_FONT_SIZE * contentZoom * 10) / 10,
+      lineHeight: Math.round(BASE_LINE_HEIGHT * contentZoom * 10) / 10,
+    });
+  });
 
   // One-time load: pull recent files from the session store so the home view can list them.
   $effect(() => {
