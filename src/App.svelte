@@ -15,7 +15,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { openWindowWithFiles } from './lib/tabs/windows';
   import { countWords, readingTime } from './lib/ui/stats';
-  import { loadTheme, saveTheme } from './lib/theme/store';
+  import { loadTheme, saveTheme, loadZoom, saveZoom } from './lib/theme/store';
 
   const params = new URLSearchParams(location.search);
   const myLabel = params.get('win') ?? 'main';
@@ -28,6 +28,7 @@
   let theme = $state<EditorTheme>('light');
   let session = $state<Session | null>(null);
   let zen = $state(false);
+  let contentZoom = $state(1);
   function toggleZen() { zen = !zen; }
 
   // Default to the OS color scheme; Task 7 overrides this with the saved preference.
@@ -63,6 +64,31 @@
     });
     return () => { active = false; };
   });
+
+  $effect(() => {
+    let active = true;
+    void loadZoom().then((z) => { if (active && z) contentZoom = z; });
+    return () => { active = false; };
+  });
+
+  // Base editor font size + line height (mirrors EDITOR_OPTIONS in monacoSetup.ts).
+  // Monaco 0.57 has no `zoom` option (only a global setZoomLevel with integer
+  // steps), so content zoom scales the editor by multiplying its fontSize and
+  // lineHeight, which ARE updatable via updateOptions.
+  const BASE_FONT_SIZE = 14;
+  const BASE_LINE_HEIGHT = 22;
+
+  function setZoom(z: number) {
+    contentZoom = Math.min(1.6, Math.max(0.8, Math.round(z * 10) / 10));
+    void saveZoom(contentZoom);
+    const ed = store.active?.editor;
+    if (ed) {
+      ed.updateOptions({
+        fontSize: Math.round(BASE_FONT_SIZE * contentZoom * 10) / 10,
+        lineHeight: Math.round(BASE_LINE_HEIGHT * contentZoom * 10) / 10,
+      });
+    }
+  }
 
   // One-time load: pull recent files from the session store so the home view can list them.
   $effect(() => {
@@ -313,6 +339,10 @@
   onNewWindow={onNewWindow}
   onTheme={(t) => { theme = t; void saveTheme(t); }}
   onView={(v) => { if (store.active) { store.active.view = v; scheduleSessionSave(); } }}
+  onZoomIn={() => setZoom(contentZoom + 0.1)}
+  onZoomOut={() => setZoom(contentZoom - 0.1)}
+  onResetZoom={() => setZoom(1)}
+  zoomPct={Math.round(contentZoom * 100)}
   zen={zen}
   onZen={toggleZen}
 />
@@ -326,7 +356,7 @@
     <div class="empty">Loading...</div>
   {/if}
 {:else}
-  <SplitView model={store.active!} {theme} />
+  <SplitView model={store.active!} {theme} contentZoom={contentZoom} onZoomBy={(d) => setZoom(contentZoom + d)} />
   <ImagePaste model={store.active} />
 {/if}
 <StatusBar

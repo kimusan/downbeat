@@ -10,9 +10,13 @@
   let {
     model,
     theme,
+    contentZoom,
+    onZoomBy,
   } = $props<{
     model: TabModel;
     theme: EditorTheme;
+    contentZoom: number;
+    onZoomBy: (delta: number) => void;
   }>();
 
   let editorEl = $state<HTMLDivElement | null>(null);
@@ -70,9 +74,11 @@
     void previewEl;
     if (previewEl) previewEl.addEventListener('scroll', onPreviewScroll, { passive: true });
     if (previewEl) previewEl.addEventListener('click', onPreviewClick);
+    if (previewEl) previewEl.addEventListener('wheel', onPreviewWheel, { passive: false });
     return () => {
       previewEl?.removeEventListener('scroll', onPreviewScroll);
       previewEl?.removeEventListener('click', onPreviewClick);
+      previewEl?.removeEventListener('wheel', onPreviewWheel);
     };
   });
 
@@ -167,6 +173,12 @@
     const el = (e.target as HTMLElement | null)?.closest?.('img');
     if (el && el instanceof HTMLImageElement && el.src) lightboxSrc = el.src;
   }
+
+  function onPreviewWheel(e: WheelEvent) {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    onZoomBy(e.deltaY < 0 ? 0.1 : -0.1);
+  }
 </script>
 
 <!-- Both panes stay mounted; view mode toggles visibility with CSS so the
@@ -186,6 +198,7 @@
     class="pane preview"
     class:hidden={!previewVisible}
     role="document"
+    style={`--content-zoom: ${contentZoom}`}
   >{@html previewHtml}</div>
   {#if lightboxSrc}
     <Lightbox src={lightboxSrc} onClose={() => (lightboxSrc = null)} />

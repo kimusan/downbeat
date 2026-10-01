@@ -15,6 +15,10 @@
     onNewWindow,
     onTheme,
     onView,
+    zoomPct,
+    onZoomIn,
+    onZoomOut,
+    onResetZoom,
     zen,
     onZen,
   } = $props<{
@@ -30,6 +34,10 @@
     onNewWindow: () => void;
     onTheme: (t: EditorTheme) => void;
     onView: (v: ViewMode) => void;
+    zoomPct: number;
+    onZoomIn: () => void;
+    onZoomOut: () => void;
+    onResetZoom: () => void;
     zen: boolean;
     onZen: () => void;
   }>();
@@ -53,6 +61,9 @@
   <button class="theme" onclick={() => onTheme(theme === 'dark' ? 'light' : 'dark')}>
     {theme === 'dark' ? 'light' : 'dark'}
   </button>
+  <button onclick={onZoomOut} title="Zoom out" disabled={zoomPct <= 80}>-</button>
+  <button class="zoom" title="Reset zoom" onclick={onResetZoom}>{zoomPct}%</button>
+  <button onclick={onZoomIn} title="Zoom in" disabled={zoomPct >= 160}>+</button>
   <button class:active={zen} onclick={onZen} title="Zen mode (Esc to exit)">zen</button>
 </div>
 

@@ -35,6 +35,8 @@ html[data-theme='dark'] {
   --callout-caution: #ff7b72; --callout-caution-bg: #67060c33;
 }
 
+.preview { font-size: calc(16px * var(--content-zoom, 1)); }
+
 /* Zen mode hides all chrome except the content. */
 html[data-zen='true'] #app > :is(.toolbar, .error-bar) { display: none; }
 html[data-zen='true'] .tabbar { display: none; }
