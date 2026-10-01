@@ -352,7 +352,19 @@ reference app's focus mode."
 
 - [ ] **Step 1: Extend the settings store**
 
-Read `src/lib/theme/store.ts` to see the existing `loadTheme`/`saveTheme` and the store key. Add parallel `loadZoom(): Promise<number | null>` and `saveZoom(z: number): Promise<void>` using the same store file (`settings.json`), key `'zoom'`. Mirror the existing pattern exactly (lazy `loadStore`, `get`/`set`).
+`src/lib/theme/store.ts` currently persists `theme` with a module-level `const KEY = 'theme'` and a lazy `store()` helper (loads `settings.json`, `autoSave: true`). Add a second key constant `const ZOOM_KEY = 'zoom'` (the existing `KEY` must stay `'theme'`) and these two functions, mirroring `loadTheme`/`saveTheme` exactly:
+```ts
+export async function loadZoom(): Promise<number | null> {
+  const s = await store();
+  const value = await s.get<number | null>(ZOOM_KEY);
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+export async function saveZoom(z: number): Promise<void> {
+  const s = await store();
+  await s.set(ZOOM_KEY, z);
+}
+```
 
 - [ ] **Step 2: Add zoom state and handlers in App**
 
@@ -369,11 +381,23 @@ In `src/App.svelte`:
 ```
 - Add:
 ```ts
+  // Base editor font size + line height (mirrors EDITOR_OPTIONS in monacoSetup.ts).
+  // Monaco 0.57 has no `zoom` option (only a global setZoomLevel with integer
+  // steps), so content zoom scales the editor by multiplying its fontSize and
+  // lineHeight, which ARE updatable via updateOptions.
+  const BASE_FONT_SIZE = 14;
+  const BASE_LINE_HEIGHT = 22;
+
   function setZoom(z: number) {
     contentZoom = Math.min(1.6, Math.max(0.8, Math.round(z * 10) / 10));
     void saveZoom(contentZoom);
     const ed = store.active?.editor;
-    if (ed) ed.updateOptions({ zoom: contentZoom });
+    if (ed) {
+      ed.updateOptions({
+        fontSize: Math.round(BASE_FONT_SIZE * contentZoom * 10) / 10,
+        lineHeight: Math.round(BASE_LINE_HEIGHT * contentZoom * 10) / 10,
+      });
+    }
   }
 ```
 - Pass `onZoomIn={() => setZoom(contentZoom + 0.1)}`, `onZoomOut={() => setZoom(contentZoom - 0.1)}`, `onResetZoom={() => setZoom(1)}`, `zoomPct={Math.round(contentZoom * 100)}` to Toolbar.
