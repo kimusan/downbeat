@@ -315,9 +315,9 @@ Append to `src/app.css`:
 /* Zen mode hides all chrome except the content. */
 html[data-zen='true'] #app > :is(.toolbar, .error-bar) { display: none; }
 html[data-zen='true'] .tabbar { display: none; }
-html[data-zen='true'] .statusbar { display: none; }
+html[data-zen='true'] .status { display: none; }
 ```
-Verify these class names exist on the Toolbar, TabBar, and StatusBar components before finalizing (Toolbar root is `.toolbar`, TabBar root `.tabbar`, StatusBar root `.statusbar`).
+Verify these class names exist on the components before finalizing (Toolbar root is `.toolbar`, TabBar root `.tabbar`, StatusBar root is `.status` — NOT `.statusbar`).
 
 - [ ] **Step 4: Run check and test**
 
