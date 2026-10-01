@@ -212,9 +212,9 @@ Create `src/lib/ui/Lightbox.svelte`:
   });
 </script>
 
-<div class="overlay" onclick={onClose} role="dialog" aria-modal="true">
+<button type="button" class="overlay" onclick={onClose} aria-label="Close image">
   <img class="img" src={src} alt="enlarged" />
-</div>
+</button>
 
 <style>
   .overlay {
@@ -222,10 +222,13 @@ Create `src/lib/ui/Lightbox.svelte`:
     background: rgba(0, 0, 0, 0.85);
     display: flex; align-items: center; justify-content: center;
     cursor: zoom-out; padding: 24px;
+    border: 0;
   }
   .img { max-width: 100%; max-height: 100%; object-fit: contain; }
 </style>
 ```
+
+The overlay is a native `<button>` (not a `role="dialog"` div): a div with `onclick` triggers `a11y_click_events_have_key_events`, and a `role="dialog"` div triggers `a11y_interactive_supports_focus`. A native button is an interactive element for both rules (so neither fires) and is natively focusable, so Tab + Enter/Space also close it alongside the document-level Escape listener. `border: 0` drops the default button chrome so the backdrop looks identical to the div version.
 
 - [ ] **Step 2: Wire the click handler in SplitView**
 
@@ -251,7 +254,7 @@ Because the preview HTML is set via `{@html previewHtml}`, images are recreated 
 - [ ] **Step 3: Run check and test**
 
 Run: `npm run check && npm run test`
-Expected: check 0 errors; tests pass. (Click-to-zoom is human-verify.)
+Expected: check 0 errors 0 warnings (the project bar is a clean 0/0, not just exit 0); tests pass. (Click-to-zoom is human-verify.)
 
 - [ ] **Step 4: Commit**
 
