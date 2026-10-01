@@ -276,6 +276,12 @@
   async function onNewWindow() {
     const tab = store.active;
     if (!tab || !tab.path) return;
+    if (tab.dirty) {
+      // The new window re-reads the file from disk, so unsaved edits here
+      // would be lost without a warning.
+      const ok = await ask('Open ' + tab.path + ' in a new window and discard its unsaved changes?', { kind: 'warning', okLabel: 'Discard & move' });
+      if (!ok) return;
+    }
     await openWindowWithFiles([tab.path]);
     await store.close(tab);
     scheduleSessionSave();
