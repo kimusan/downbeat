@@ -109,4 +109,17 @@ describe('renderMarkdown', () => {
     expect(light).toContain('github-light');
     expect(dark).toContain('github-dark');
   });
+
+  it('renders callouts from a blockquote with a type marker', async () => {
+    const html = await renderMarkdown('> [!NOTE]\n> hello world', { theme: 'light' });
+    expect(html).toMatch(/<blockquote[^>]*class="[^"]*callout callout-note[^"]*"/);
+    expect(html).toContain('hello world');
+    expect(html).not.toContain('[!NOTE]');
+  });
+
+  it('leaves a plain blockquote alone', async () => {
+    const html = await renderMarkdown('> just a quote', { theme: 'light' });
+    expect(html).not.toContain('callout');
+    expect(html).toContain('just a quote');
+  });
 });

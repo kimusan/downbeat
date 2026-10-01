@@ -53,6 +53,19 @@ html[data-theme='dark'] .preview {
   margin-left: 0;
   padding-left: 1em;
 }
+.preview blockquote.callout {
+  border: 1px solid var(--border, #d0d7de);
+  border-left: 4px solid var(--callout-note, #0969da);
+  background: var(--callout-note-bg, #ddf4ff);
+  border-radius: 6px;
+  padding: 8px 14px;
+  margin: 0 0 16px;
+}
+.preview blockquote.callout-note { border-left-color: var(--callout-note); background: var(--callout-note-bg); }
+.preview blockquote.callout-tip { border-left-color: var(--callout-tip); background: var(--callout-tip-bg); }
+.preview blockquote.callout-important { border-left-color: var(--callout-important); background: var(--callout-important-bg); }
+.preview blockquote.callout-warning { border-left-color: var(--callout-warning); background: var(--callout-warning-bg); }
+.preview blockquote.callout-caution { border-left-color: var(--callout-caution); background: var(--callout-caution-bg); }
 .preview table {
   border-collapse: collapse;
   display: block;

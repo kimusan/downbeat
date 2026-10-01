@@ -18,3 +18,19 @@ html, body { margin: 0; height: 100%; }
    split panes, status bar) lay out inside it. Without this, the panes size to
    their content, the page cannot scroll, and Monaco gets a bogus viewport. */
 #app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+
+/* Callouts (Phase 3). Colors differ per type and per theme. */
+:root {
+  --callout-note: #0969da;   --callout-note-bg: #ddf4ff;
+  --callout-tip:  #1a7f37;   --callout-tip-bg: #dafbe1;
+  --callout-important: #8250df; --callout-important-bg: #fbefff;
+  --callout-warning: #9a6700; --callout-warning-bg: #fff8c5;
+  --callout-caution: #cf222e; --callout-caution-bg: #ffebe9;
+}
+html[data-theme='dark'] {
+  --callout-note: #79c0ff;   --callout-note-bg: #0c2d6b33;
+  --callout-tip:  #56d364;   --callout-tip-bg: #0f432433;
+  --callout-important: #ab7df8; --callout-important-bg: #3c1d7133;
+  --callout-warning: #e3b341; --callout-warning-bg: #41240f33;
+  --callout-caution: #ff7b72; --callout-caution-bg: #67060c33;
+}
