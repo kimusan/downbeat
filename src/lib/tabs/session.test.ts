@@ -1,5 +1,15 @@
-import { test, expect } from 'vitest';
-import { pruneRecent, sessionDefaults, addRecent, type RecentEntry } from './session';
+import { test, expect, vi } from 'vitest';
+import { pruneRecent, sessionDefaults, addRecent, loadSession, mutateSession, type RecentEntry } from './session';
+
+const { backing } = vi.hoisted(() => ({ backing: new Map<string, unknown>() }));
+
+vi.mock('@tauri-apps/plugin-store', () => ({
+  load: vi.fn(async () => ({
+    get: (k: string) => Promise.resolve(backing.get(k)),
+    set: (k: string, v: unknown) => { backing.set(k, v); return Promise.resolve(); },
+    delete: (k: string) => { backing.delete(k); return Promise.resolve(); },
+  })),
+}));
 
 test('pruneRecent caps at 12, dedupes by path keeping the first (newest) occurrence', () => {
   const entries: RecentEntry[] = [
@@ -32,4 +42,16 @@ test('addRecent moves an existing path to the front and dedupes', () => {
   const out = addRecent(s, 'b.md', 5);
   expect(out.recent).toEqual([{ path: 'b.md', mtime: 5 }, { path: 'a.md', mtime: 1 }]);
   expect(out.recent.length).toBe(2);
+});
+
+test('mutateSession serializes overlapping writes so neither field is lost', async () => {
+  backing.clear();
+  const p1 = mutateSession((s) => { s.windows['a'] = { tabs: [] }; });
+  const p2 = mutateSession((s) => { s.windows['b'] = { tabs: [] }; });
+  const p3 = mutateSession((s) => addRecent(s, 'x.md'));
+  await Promise.all([p1, p2, p3]);
+  const s = await loadSession();
+  expect(s.windows).toHaveProperty('a');
+  expect(s.windows).toHaveProperty('b');
+  expect(s.recent.map((r) => r.path)).toContain('x.md');
 });

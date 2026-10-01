@@ -61,3 +61,20 @@ export async function saveSession(session: Session): Promise<void> {
   const s = await store();
   await s.set('session', session);
 }
+
+// Serialize session writes: each mutation reads the latest saved state,
+// applies fn, and writes the result before the next one runs. Without
+// this, two overlapping save paths could read the same base and the
+// later write would drop the earlier field.
+let chain: Promise<unknown> = Promise.resolve();
+
+export function mutateSession(fn: (s: Session) => Session | void): Promise<Session> {
+  const run = chain.then(async () => {
+    const s = await loadSession();
+    const next = fn(s) ?? s;
+    await saveSession(next);
+    return next;
+  });
+  chain = run.then(() => undefined, () => undefined);
+  return run;
+}

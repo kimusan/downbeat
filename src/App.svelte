@@ -3,7 +3,7 @@
   import { type EditorTheme } from './lib/editor/monacoSetup';
   import { TabsStore } from './lib/tabs/TabsStore.svelte';
   import type { TabModel } from './lib/tabs/TabModel.svelte';
-  import { loadSession, addRecent, saveSession, type Session } from './lib/tabs/session';
+  import { loadSession, addRecent, mutateSession, type Session } from './lib/tabs/session';
   import SplitView from './lib/ui/SplitView.svelte';
   import HomeView from './lib/ui/HomeView.svelte';
   import StatusBar from './lib/ui/StatusBar.svelte';
@@ -119,35 +119,29 @@
       tabs: { path: string; view: 'split' | 'editor' | 'preview'; ratio: number }[];
       active?: string;
     }>('db-windows-ack', async (e) => {
-      const s = await loadSession();
-      s.windows[e.payload.label] = { tabs: e.payload.tabs, active: e.payload.active };
-      await saveSession(s);
-      session = s;
+      session = await mutateSession((s) => {
+        s.windows[e.payload.label] = { tabs: e.payload.tabs, active: e.payload.active };
+      });
     });
   }
 
   async function noteRecent(p: string) {
     if (!p) return;
-    const s = (await loadSession());
-    const updated = addRecent(s, p);
-    await saveSession(updated);
-    session = updated;
+    session = await mutateSession((s) => addRecent(s, p));
   }
 
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   function scheduleSessionSave() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      void (async () => {
-        const s = await loadSession();
+      void mutateSession((s) => {
         s.windows[myLabel] = {
           tabs: store.tabs
             .filter((t) => t.path)
             .map((t) => ({ path: t.path as string, view: t.view, ratio: t.ratio })),
           active: store.active?.path ?? undefined,
         };
-        await saveSession(s);
-      })();
+      });
     }, 400);
   }
 
