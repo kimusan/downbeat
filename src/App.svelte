@@ -9,6 +9,7 @@
   import StatusBar from './lib/ui/StatusBar.svelte';
   import TabBar from './lib/ui/TabBar.svelte';
   import Toolbar from './lib/ui/Toolbar.svelte';
+  import ImagePaste from './lib/ui/ImagePaste.svelte';
   import { ask } from '@tauri-apps/plugin-dialog';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { invoke } from '@tauri-apps/api/core';
@@ -95,6 +96,7 @@
               const tab = await store.open(wt.path);
               tab.view = wt.view;
               tab.ratio = wt.ratio;
+              void watch(wt.path);
             } catch { /* skip unreadable files */ }
           }
           if (entry.active) {
@@ -103,6 +105,7 @@
           }
         } else if (session!.recent.length > 0) {
           await store.load([session!.recent[0].path]);
+          void watch(session!.recent[0].path);
         }
       })();
     } else {
@@ -166,7 +169,18 @@
         const tab = store.tabs.find((t) => t.path === e.payload.path);
         if (!tab) return;
         if (tab.dirty) {
-          tab.isExternal = true;
+          void (async () => {
+            const reload = await ask(
+              `${tab.path} changed on disk. Reload and discard your edits?`,
+              { kind: 'warning', okLabel: 'Reload', cancelLabel: 'Keep edits' },
+            );
+            if (reload) {
+              const fresh = await readFile(e.payload.path);
+              tab.reload(fresh);
+            } else {
+              tab.isExternal = true;
+            }
+          })();
           return;
         }
         void readFile(e.payload.path)
@@ -175,6 +189,37 @@
       })
       .then((u) => { if (active) unlisten = u; });
     return () => { active = false; unlisten?.(); };
+  });
+
+  // One-time: opening .md files by dropping them on the window.
+  $effect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWindow()
+      .onDragDropEvent((e) => {
+        if (!active || e.payload.type !== 'drop') return;
+        for (const p of e.payload.paths) {
+          const lower = p.toLowerCase();
+          if (lower.endsWith('.md') || lower.endsWith('.markdown')) {
+            void openPath(p);
+          }
+        }
+      })
+      .then((u) => { if (active) unlisten = u; });
+    return () => { active = false; unlisten?.(); };
+  });
+
+  // One-time: closing the window with unsaved changes asks first.
+  $effect(() => {
+    let active = true;
+    void getCurrentWindow().onCloseRequested(async (event) => {
+      if (!active) return;
+      if (store.anyDirty()) {
+        const ok = await ask('You have unsaved changes. Close anyway?', { kind: 'warning', okLabel: 'Close' });
+        if (!ok) event.preventDefault();
+      }
+    });
+    return () => { active = false; };
   });
 
   async function openPath(p: string) {
@@ -271,6 +316,7 @@
   {/if}
 {:else}
   <SplitView model={store.active!} {theme} />
+  <ImagePaste model={store.active} />
 {/if}
 <StatusBar
   line={cursor.line}

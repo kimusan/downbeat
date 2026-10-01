@@ -87,3 +87,16 @@ test('setContent on a dirty tab does not clobber, sets isExternal', async () => 
   expect(tab.content).toBe('my edit');
   expect(tab.isExternal).toBe(true);
 });
+
+test('reload applies an external value, clears dirty and isExternal', async () => {
+  const store = makeStore(async () => 'original');
+  const tab = await store.open('a.md');
+  tab.content = 'my edit';
+  expect(tab.dirty).toBe(true);
+  tab.isExternal = true;
+  tab.reload('from-disk');
+  expect(tab.content).toBe('from-disk');
+  expect(tab.savedContent).toBe('from-disk');
+  expect(tab.dirty).toBe(false);
+  expect(tab.isExternal).toBe(false);
+});

@@ -34,6 +34,11 @@ fn write_file(path: String, content: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn write_file_bytes(path: String, data: Vec<u8>) -> Result<(), String> {
+    std::fs::write(&path, data).map_err(|e| format!("{path}: {e}"))
+}
+
+#[tauri::command]
 fn watch_file(app: AppHandle, state: State<WatcherState>, path: String) -> Result<(), String> {
     if state.paths.lock().unwrap().contains_key(&path) {
         return Ok(());
@@ -84,7 +89,7 @@ pub fn run() {
         .manage(WatcherState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![read_file, write_file, watch_file, unwatch_file])
+        .invoke_handler(tauri::generate_handler![read_file, write_file, write_file_bytes, watch_file, unwatch_file])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

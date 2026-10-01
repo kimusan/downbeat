@@ -48,6 +48,15 @@ export class TabModel {
     this.savedContent = v;
   }
 
+  // Apply a value the user has accepted from disk: clears the dirty state
+  // and the external flag so a later save does not fight the reload.
+  reload(v: string): void {
+    if (this.editor && this.editor.getValue() !== v) this.editor.setValue(v);
+    this.content = v;
+    this.savedContent = v;
+    this.isExternal = false;
+  }
+
   getCursor() {
     return this.cursor;
   }

@@ -9,6 +9,10 @@ export async function writeFile(path: string, content: string): Promise<void> {
   await invoke('write_file', { path, content });
 }
 
+export async function writeImage(path: string, data: Uint8Array): Promise<void> {
+  await invoke('write_file_bytes', { path, data: Array.from(data) });
+}
+
 const MD_FILTER = [{ name: 'Markdown', extensions: ['md', 'markdown'] }];
 
 export async function pickFileToOpen(): Promise<string | null> {
