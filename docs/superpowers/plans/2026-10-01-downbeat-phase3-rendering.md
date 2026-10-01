@@ -57,7 +57,7 @@
 - Modify: `src/lib/preview/pipeline.ts`
 - Modify: `src/lib/preview/pipeline.test.ts`
 - Modify: `src/app.css`
-- Modify: `src/lib/ui/preview-bridge.css`
+- Modify: `src/lib/preview/preview.css`
 
 **Interfaces:**
 - Consumes: existing `unified`/`Plugin`/`visit` (from `unist-util-visit`) and mdast types.
@@ -149,7 +149,7 @@ html[data-theme='dark'] {
   --callout-caution: #ff7b72; --callout-caution-bg: #67060c33;
 }
 ```
-And add the callout element styling to `src/lib/ui/preview-bridge.css` (already imported by SplitView):
+And add the callout element styling to `src/lib/preview/preview.css` (the real preview stylesheet, reached by SplitView via the `preview-bridge.css` `@import`; place it right after the existing `.preview blockquote { ... }` rule at line ~50):
 ```css
 .preview blockquote.callout {
   border: 1px solid var(--border, #d0d7de);
@@ -174,7 +174,7 @@ Expected: PASS (both new tests and all existing ones).
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/lib/preview/callouts.ts src/lib/preview/pipeline.ts src/lib/preview/pipeline.test.ts src/app.css src/lib/ui/preview-bridge.css
+git add src/lib/preview/callouts.ts src/lib/preview/pipeline.ts src/lib/preview/pipeline.test.ts src/app.css src/lib/preview/preview.css
 git commit -m "feat: render callout blockquotes
 
 A blockquote whose first line is [!NOTE]/[!TIP]/[!IMPORTANT]/[!WARNING]/
@@ -707,7 +707,7 @@ for reuse by embeds."
 - Modify: `src/lib/preview/shiki.ts`
 - Modify: `src/lib/preview/pipeline.test.ts`
 - Modify: `src/lib/ui/SplitView.svelte`
-- Modify: `src/lib/ui/preview-bridge.css`
+- Modify: `src/lib/preview/preview.css`
 - Modify: `package.json`
 
 **Interfaces:**
@@ -809,7 +809,7 @@ In `src/lib/ui/SplitView.svelte`, add an effect that runs after `previewHtml` ch
     }).catch(() => { /* leave the source text visible on error */ });
   });
 ```
-Add a style for `.mermaid` to `src/lib/ui/preview-bridge.css`:
+Add a style for `.mermaid` to `src/lib/preview/preview.css`:
 ```css
 .preview .mermaid { text-align: center; overflow-x: auto; margin: 12px 0; }
 .preview .mermaid svg { max-width: 100%; height: auto; }
@@ -823,7 +823,7 @@ Expected: check 0 errors; tests pass; build succeeds (mermaid is lazy-loaded, so
 - [ ] **Step 7: Commit**
 
 ```bash
-git add src/lib/preview/mermaid.ts src/lib/preview/shiki.ts src/lib/preview/pipeline.ts src/lib/preview/pipeline.test.ts src/lib/ui/SplitView.svelte src/lib/ui/preview-bridge.css package.json package-lock.json
+git add src/lib/preview/mermaid.ts src/lib/preview/shiki.ts src/lib/preview/pipeline.ts src/lib/preview/pipeline.test.ts src/lib/ui/SplitView.svelte src/lib/preview/preview.css package.json package-lock.json
 git commit -m "feat: render mermaid diagrams in the preview
 
 Fenced mermaid blocks become diagrams. The pipeline emits a placeholder
@@ -842,7 +842,7 @@ after each update so the diagram library does not slow startup."
 - Modify: `src/lib/preview/pipeline.ts`
 - Modify: `src/lib/preview/pipeline.test.ts`
 - Modify: `src/lib/ui/SplitView.svelte`
-- Modify: `src/lib/ui/preview-bridge.css`
+- Modify: `src/lib/preview/preview.css`
 - Modify: `src/App.svelte`
 
 **Interfaces:**
@@ -1024,7 +1024,7 @@ Pass `resolveEmbed={resolveEmbed}` to `<SplitView>`. (`readFile` and `theme` are
 
 - [ ] **Step 6: Add embed CSS and a pipeline test**
 
-Append to `src/lib/ui/preview-bridge.css`:
+Append to `src/lib/preview/preview.css`:
 ```css
 .preview .embed { border-left: 3px solid var(--muted, #656d76); margin: 8px 0; padding: 4px 12px; }
 .preview .embed-not-found, .preview .embed-depth { color: var(--muted, #656d76); font-style: italic; }
@@ -1045,7 +1045,7 @@ Expected: check 0 errors; tests pass (including the 3 helper tests); build succe
 - [ ] **Step 8: Commit**
 
 ```bash
-git add src/lib/preview/embed.ts src/lib/preview/embed.test.ts src/lib/preview/remarkEmbed.ts src/lib/preview/pipeline.ts src/lib/preview/pipeline.test.ts src/lib/ui/SplitView.svelte src/lib/ui/preview-bridge.css src/App.svelte
+git add src/lib/preview/embed.ts src/lib/preview/embed.test.ts src/lib/preview/remarkEmbed.ts src/lib/preview/pipeline.ts src/lib/preview/pipeline.test.ts src/lib/ui/SplitView.svelte src/lib/preview/preview.css src/App.svelte
 git commit -m "feat: embed other files inline
 
 ![[Target]] renders the referenced file's markdown inline, resolved
@@ -1062,7 +1062,7 @@ pure expandEmbeds helper is unit-tested."
 - Create: `src/lib/ui/fold.ts`
 - Create: `src/lib/ui/fold.test.ts`
 - Modify: `src/lib/ui/SplitView.svelte`
-- Modify: `src/lib/ui/preview-bridge.css`
+- Modify: `src/lib/preview/preview.css`
 
 **Interfaces:**
 - Consumes: the `data-line`-stamped headings in the preview; `refreshStamps`.
@@ -1175,7 +1175,7 @@ In `src/lib/ui/SplitView.svelte`:
 
 - [ ] **Step 4: Add fold-marker CSS**
 
-Append to `src/lib/ui/preview-bridge.css`:
+Append to `src/lib/preview/preview.css`:
 ```css
 .preview .fold-marker {
   display: inline-block; width: 18px; margin-right: 6px;
@@ -1193,7 +1193,7 @@ Expected: check 0 errors; fold tests pass; build succeeds. (Actual folding + scr
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/lib/ui/fold.ts src/lib/ui/fold.test.ts src/lib/ui/SplitView.svelte src/lib/ui/preview-bridge.css
+git add src/lib/ui/fold.ts src/lib/ui/fold.test.ts src/lib/ui/SplitView.svelte src/lib/preview/preview.css
 git commit -m "feat: fold sections by heading
 
 Each preview heading gets a fold marker; toggling it hides the section
