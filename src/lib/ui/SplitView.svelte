@@ -5,6 +5,7 @@
   import './preview-bridge.css';
   import { lineAtOffset, topForLine, prepareStamps, type LineStamp } from '../sync/sync';
   import { Range } from 'monaco-editor';
+  import Lightbox from './Lightbox.svelte';
 
   let {
     model,
@@ -17,6 +18,7 @@
   let editorEl = $state<HTMLDivElement | null>(null);
   let previewEl = $state<HTMLElement | null>(null);
   let previewHtml = $state('');
+  let lightboxSrc = $state<string | null>(null);
 
   const previewVisible = $derived(model.view === 'split' || model.view === 'preview');
   const editorVisible = $derived(model.view === 'split' || model.view === 'editor');
@@ -67,7 +69,11 @@
   $effect(() => {
     void previewEl;
     if (previewEl) previewEl.addEventListener('scroll', onPreviewScroll, { passive: true });
-    return () => { previewEl?.removeEventListener('scroll', onPreviewScroll); };
+    if (previewEl) previewEl.addEventListener('click', onPreviewClick);
+    return () => {
+      previewEl?.removeEventListener('scroll', onPreviewScroll);
+      previewEl?.removeEventListener('click', onPreviewClick);
+    };
   });
 
   $effect(() => {
@@ -156,6 +162,11 @@
     clearTimeout(syncTimer);
     syncTimer = setTimeout(syncPreviewToEditor, SYNC_DEBOUNCE);
   }
+
+  function onPreviewClick(e: MouseEvent) {
+    const el = (e.target as HTMLElement | null)?.closest?.('img');
+    if (el && el instanceof HTMLImageElement && el.src) lightboxSrc = el.src;
+  }
 </script>
 
 <!-- Both panes stay mounted; view mode toggles visibility with CSS so the
@@ -176,6 +187,9 @@
     class:hidden={!previewVisible}
     role="document"
   >{@html previewHtml}</div>
+  {#if lightboxSrc}
+    <Lightbox src={lightboxSrc} onClose={() => (lightboxSrc = null)} />
+  {/if}
 </div>
 
 <style>
