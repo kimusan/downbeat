@@ -640,7 +640,7 @@ Create `src/lib/preview/wikilinks.ts`:
 ```ts
 import type { Plugin } from 'unified';
 import type { Root, Text, Link, Content } from 'mdast';
-import { visit } from 'unist-util-visit';
+import { visit, SKIP } from 'unist-util-visit';
 
 const WIKILINK = /\[\[([^\[\]]+?)\]\]/g;
 
@@ -675,7 +675,7 @@ export const wikilinksPlugin: Plugin<[], Root, Root> = () => {
       }
       if (last < value.length) pieces.push({ type: 'text', value: value.slice(last) });
       (parent.children as Content[]).splice(index, 1, ...pieces);
-      visit.skipChildren();
+      return SKIP;
     });
   };
 };
@@ -777,7 +777,7 @@ Create `src/lib/preview/mermaid.ts`:
 ```ts
 import type { Plugin } from 'unified';
 import type { Root, Element, Text } from 'hast';
-import { visit } from 'unist-util-visit';
+import { visit, SKIP } from 'unist-util-visit';
 
 // Turns a <pre><code class="language-mermaid"> into a <div class="mermaid">
 // holding the raw source as escaped text. SplitView lazy-renders the SVG
@@ -800,7 +800,7 @@ export const mermaidPlugin: Plugin<[], Root, Root> = () => {
       const pos = (node as Element & { position?: unknown }).position;
       if (pos) (div as Element & { position?: unknown }).position = pos;
       (parent.children as unknown[]).splice(index, 1, div);
-      visit.skipChildren();
+      return SKIP;
     });
   };
 };
@@ -986,7 +986,7 @@ Create `src/lib/preview/remarkEmbed.ts`:
 ```ts
 import type { Plugin } from 'unified';
 import type { Root, Content } from 'mdast';
-import { visit } from 'unist-util-visit';
+import { visit, SKIP } from 'unist-util-visit';
 
 const EMBED = /!\[\[([^\[\]]+?)\]\]/g;
 
@@ -1014,7 +1014,7 @@ export const remarkEmbedPlugin: Plugin<[], Root, Root> = () => {
       }
       if (last < value.length) pieces.push({ type: 'text', value: value.slice(last) });
       (parent.children as Content[]).splice(index, 1, ...pieces);
-      visit.skipChildren();
+      return SKIP;
     });
   };
 };
