@@ -1043,7 +1043,7 @@ export async function renderMarkdown(
   },
 ): Promise<string> {
 ```
-- Add `.use(remarkEmbedPlugin)` after `wikilinksPlugin` (before `remarkRehype`).
+- Add `.use(remarkEmbedPlugin)` BEFORE `wikilinksPlugin` (both before `remarkRehype`). Order matters: `![[a]]` contains `[[a]]`, so if wikilinks ran first its `/\[\[([^\[\]]+?)\]\]/` would match the inner `[[a]]` and consume it into a link, leaving the `!` dangling and no `embed-placeholder` to expand. Embeds must claim the `![[...]]` match first. (Forced by the Task 8 `embed-not-found` pipeline test; the plan originally said "after wikilinksPlugin", which the test disproved.)
 - After `const result = await processor.process(text);` and before returning, expand embeds (only if this call is allowed to expand and there are placeholders; nested renders pass `expandEmbeds: false` so they return raw placeholders for the top-level recursion to resolve):
 ```ts
   let html = String(result);
