@@ -27,6 +27,7 @@
     "@tauri-apps/plugin-store": "^2.5.0",
     "hast-util-from-html": "^2.0.3",
     "katex": "^0.18.9",
+    "mermaid": "^12.1.0",
     "monaco-editor": "^0.57.0",
     "rehype-katex": "^7.0.1",
     "rehype-raw": "^7.0.0",

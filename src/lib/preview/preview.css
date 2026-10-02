@@ -88,3 +88,5 @@ html[data-theme='dark'] .preview {
   font-size: 0.875em;
   color: var(--preview-muted);
 }
+.preview .mermaid { text-align: center; overflow-x: auto; margin: 12px 0; }
+.preview .mermaid svg { max-width: 100%; height: auto; }

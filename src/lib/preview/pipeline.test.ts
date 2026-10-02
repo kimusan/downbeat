@@ -129,4 +129,10 @@ describe('renderMarkdown', () => {
     expect(html).toContain('data-wikilink="other"');
     expect(html).toContain('the other');
   });
+
+  it('emits a mermaid placeholder for mermaid code fences', async () => {
+    const html = await renderMarkdown('```mermaid\ngraph TD; A-->B;\n```', { theme: 'light' });
+    expect(html).toMatch(/<div[^>]*class="[^"]*mermaid[^"]*"/);
+    expect(html).toContain('graph TD');
+  });
 });

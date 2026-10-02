@@ -91,6 +91,20 @@
     };
   });
 
+  let mermaidModule: Promise<typeof import('mermaid')> | null = null;
+  $effect(() => {
+    void previewHtml;
+    void theme;
+    if (!previewVisible) return;
+    const nodes = previewEl?.querySelectorAll<HTMLElement>('.mermaid');
+    if (!nodes || nodes.length === 0) return;
+    if (!mermaidModule) mermaidModule = import('mermaid');
+    void mermaidModule.then(({ default: mermaid }) => {
+      mermaid.initialize({ startOnLoad: false, theme: theme === 'dark' ? 'dark' : 'default' });
+      return mermaid.run({ nodes: Array.from(nodes) });
+    }).catch(() => { /* leave the source text visible on error */ });
+  });
+
   $effect(() => {
     void previewHtml;
     refreshStamps();

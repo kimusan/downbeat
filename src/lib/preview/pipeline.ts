@@ -14,6 +14,7 @@ import { lineNumbersPlugin } from './lineNumbers';
 import { calloutsPlugin } from './callouts';
 import { wikilinksPlugin } from './wikilinks';
 import { initShiki, shikiPlugin, type ShikiTheme } from './shiki';
+import { mermaidPlugin } from './mermaid';
 
 // The default schema is GitHub-flavored: it drops classes, inline styles, and
 // data-* attributes. We re-add exactly what our own plugins (shiki coloring,
@@ -63,6 +64,7 @@ export async function renderMarkdown(
     .use(wikilinksPlugin)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeRaw)
+    .use(mermaidPlugin)
     .use(rehypeSanitize, sanitizeSchema)
     .use(shikiPlugin(shiki, THEME_MAP[opts.theme]))
     .use(lineNumbersPlugin)

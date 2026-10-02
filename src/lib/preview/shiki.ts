@@ -54,7 +54,7 @@ export function shikiPlugin(shiki: ShikiLike, theme: ShikiTheme): Plugin<[], Roo
         // we would re-render it as shiki plain text and rehypeKatex (which
         // runs later) would never turn it into katex-display.
         const codeClasses = (codeEl.properties?.className ?? []) as string[];
-        if (codeClasses.includes('language-math')) return;
+        if (codeClasses.includes('language-math') || codeClasses.includes('language-mermaid')) return;
         const raw = collectText(codeEl);
         const lang = langFromCodeEl(codeEl);
         const useLang = shiki.getLoadedLanguages().includes(lang) ? lang : 'text';
