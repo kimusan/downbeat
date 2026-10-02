@@ -22,7 +22,7 @@
 
 ## Interfaces (whole phase)
 
-- `renderMarkdown(text, opts)` (`src/lib/preview/pipeline.ts`) — signature grows: `opts: { theme: PreviewTheme; resolveEmbed?: (target: string) => Promise<string | null> }`. `resolveEmbed` reads a file's markdown given a relative target, or returns null if not found. When absent, embeds render as "not found" placeholders.
+- `renderMarkdown(text, opts)` (`src/lib/preview/pipeline.ts`) — signature grows: `opts: { theme: PreviewTheme; resolveEmbed?: (target: string) => Promise<string | null>; expandEmbeds?: boolean }`. `resolveEmbed` reads a file's markdown given a relative target, or returns null if not found. When absent, embeds render as "not found" placeholders. `expandEmbeds` (default `true`) controls whether THIS call expands its own `![[...]]` placeholders; the nested renders that `resolveEmbed` triggers pass `expandEmbeds: false` so they leave raw placeholders for the single top-level `expandEmbeds` recursion to own (this is what bounds recursion and enforces the cycle/depth guard exactly once).
 - New pure helpers (unit-tested, no DOM):
   - `expandEmbeds(html: string, resolve: (t: string) => Promise<string | null>, depth: number): Promise<string>` (`src/lib/preview/embed.ts`)
   - `resolveTargetPath(basePath: string | null, target: string): string` (`src/lib/preview/paths.ts`) — resolves a wikilink/embed target against the current document's directory, adding a `.md` extension if missing.
@@ -933,15 +933,14 @@ export async function expandEmbeds(
   resolve: (target: string) => Promise<string | null>,
   depth: number,
 ): Promise<string> {
-  const seen = new Set<string>();
-  return expand(html, resolve, depth, seen);
+  return expand(html, resolve, depth, new Set());
 }
 
 async function expand(
   html: string,
   resolve: (target: string) => Promise<string | null>,
   depth: number,
-  seen: Set<string>,
+  chain: Set<string>,
 ): Promise<string> {
   const re = /<div class="embed-placeholder" data-embed="([^"]+)"><\/div>/g;
   let m: RegExpExecArray | null;
@@ -951,15 +950,23 @@ async function expand(
     const start = m.index;
     const end = m.index + m[0].length;
     let value: string;
-    if (depth <= 0 || seen.has(target)) {
+    if (depth <= 0 || chain.has(target)) {
       value = `<div class="embed embed-depth">depth limit</div>`;
     } else {
-      seen.add(target);
+      // Recurse into the resolved (unexpanded) HTML so nested embeds expand
+      // under the same guard. `chain` is the current ancestor path, copied on
+      // each descent, so a true cycle (A->B->A) is caught WITHOUT
+      // false-positiving a sibling re-embed (A embeds B and C, and B also
+      // embeds C: C expands in both). depth decreases so a long non-cyclic
+      // chain still terminates.
+      const nextChain = new Set(chain);
+      nextChain.add(target);
       const resolved = await resolve(target);
       if (resolved === null) {
         value = `<div class="embed embed-not-found">embed not found: ${escapeHtml(target)}</div>`;
       } else {
-        value = `<div class="embed">${resolved}</div>`;
+        const inner = await expand(resolved, resolve, depth - 1, nextChain);
+        value = `<div class="embed">${inner}</div>`;
       }
     }
     replacements.push({ index: start, end, value });
@@ -1024,18 +1031,23 @@ export const remarkEmbedPlugin: Plugin<[], Root, Root> = () => {
 
 In `src/lib/preview/pipeline.ts`:
 - Import `remarkEmbedPlugin` and `expandEmbeds`.
-- Grow the opts type:
+- Grow the opts type (the `expandEmbeds` flag is what makes nested renders
+  leave raw placeholders instead of starting a second, unguarded expansion):
 ```ts
 export async function renderMarkdown(
   text: string,
-  opts: { theme: PreviewTheme; resolveEmbed?: (target: string) => Promise<string | null> },
+  opts: {
+    theme: PreviewTheme;
+    resolveEmbed?: (target: string) => Promise<string | null>;
+    expandEmbeds?: boolean;
+  },
 ): Promise<string> {
 ```
 - Add `.use(remarkEmbedPlugin)` after `wikilinksPlugin` (before `remarkRehype`).
-- After `const result = await processor.process(text);` and before returning, expand embeds (only if there are placeholders):
+- After `const result = await processor.process(text);` and before returning, expand embeds (only if this call is allowed to expand and there are placeholders; nested renders pass `expandEmbeds: false` so they return raw placeholders for the top-level recursion to resolve):
 ```ts
   let html = String(result);
-  if (html.includes('embed-placeholder')) {
+  if (opts.expandEmbeds !== false && html.includes('embed-placeholder')) {
     const resolve = (t: string) =>
       opts.resolveEmbed ? opts.resolveEmbed(t) : Promise.resolve<string | null>(null);
     html = await expandEmbeds(html, resolve, 3);
@@ -1056,7 +1068,12 @@ In `src/App.svelte`, import `renderMarkdown` from `./lib/preview/pipeline` and `
     const resolved = resolveTargetPath(base, target);
     try {
       const content = await readFile(resolved);
-      return await renderMarkdown(content, { theme, resolveEmbed });
+      // Do NOT pass resolveEmbed here. This nested render must leave raw
+      // embed placeholders in its HTML; the single top-level expandEmbeds
+      // recursion (which owns the shared ancestor chain and depth budget)
+      // resolves them. Passing resolveEmbed would start a fresh unbounded
+      // recursion on any self- or cross-embedding file.
+      return await renderMarkdown(content, { theme, expandEmbeds: false });
     } catch {
       return null;
     }
