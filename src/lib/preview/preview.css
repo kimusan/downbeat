@@ -90,3 +90,5 @@ html[data-theme='dark'] .preview {
 }
 .preview .mermaid { text-align: center; overflow-x: auto; margin: 12px 0; }
 .preview .mermaid svg { max-width: 100%; height: auto; }
+.preview .embed { border-left: 3px solid var(--muted, #656d76); margin: 8px 0; padding: 4px 12px; }
+.preview .embed-not-found, .preview .embed-depth { color: var(--muted, #656d76); font-style: italic; }

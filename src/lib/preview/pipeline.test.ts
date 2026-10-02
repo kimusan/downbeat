@@ -135,4 +135,9 @@ describe('renderMarkdown', () => {
     expect(html).toMatch(/<div[^>]*class="[^"]*mermaid[^"]*"/);
     expect(html).toContain('graph TD');
   });
+
+  it('renders an embed not-found note when no resolver is provided', async () => {
+    const html = await renderMarkdown('before\n\n![[a]]\n\nafter', { theme: 'light' });
+    expect(html).toContain('embed-not-found');
+  });
 });

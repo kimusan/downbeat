@@ -16,6 +16,7 @@
     showToc,
     onTocSelect,
     onOpenTarget,
+    resolveEmbed,
   } = $props<{
     model: TabModel;
     theme: EditorTheme;
@@ -24,6 +25,7 @@
     showToc: boolean;
     onTocSelect: (line: number) => void;
     onOpenTarget: (target: string) => void;
+    resolveEmbed: (target: string) => Promise<string | null>;
   }>();
 
   let editorEl = $state<HTMLDivElement | null>(null);
@@ -47,7 +49,7 @@
     renderTimer = setTimeout(async () => {
       if (!previewVisible) return;
       try {
-        const html = await renderMarkdown(model.content, { theme });
+        const html = await renderMarkdown(model.content, { theme, resolveEmbed });
         if (seq === renderSeq) previewHtml = html;
       } catch {
         // Leave the last successful render in place.

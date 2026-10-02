@@ -13,6 +13,8 @@ import 'katex/dist/katex.min.css';
 import { lineNumbersPlugin } from './lineNumbers';
 import { calloutsPlugin } from './callouts';
 import { wikilinksPlugin } from './wikilinks';
+import { remarkEmbedPlugin } from './remarkEmbed';
+import { expandEmbeds } from './embed';
 import { initShiki, shikiPlugin, type ShikiTheme } from './shiki';
 import { mermaidPlugin } from './mermaid';
 
@@ -51,7 +53,11 @@ function ensureReady(): Promise<void> {
 
 export async function renderMarkdown(
   text: string,
-  opts: { theme: PreviewTheme },
+  opts: {
+    theme: PreviewTheme;
+    resolveEmbed?: (target: string) => Promise<string | null>;
+    expandEmbeds?: boolean;
+  },
 ): Promise<string> {
   await ensureReady();
   const shiki = await initShiki();
@@ -61,6 +67,7 @@ export async function renderMarkdown(
     .use(remarkMath)
     .use(footnote)
     .use(calloutsPlugin)
+    .use(remarkEmbedPlugin)
     .use(wikilinksPlugin)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeRaw)
@@ -73,5 +80,11 @@ export async function renderMarkdown(
     .use(rehypeKatex)
     .use(rehypeStringify);
   const result = await processor.process(text);
-  return String(result);
+  let html = String(result);
+  if (opts.expandEmbeds !== false && html.includes('embed-placeholder')) {
+    const resolve = (t: string) =>
+      opts.resolveEmbed ? opts.resolveEmbed(t) : Promise.resolve<string | null>(null);
+    html = await expandEmbeds(html, resolve, 3);
+  }
+  return html;
 }

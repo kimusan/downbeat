@@ -17,6 +17,7 @@
   import { countWords, readingTime } from './lib/ui/stats';
   import { loadTheme, saveTheme, loadZoom, saveZoom } from './lib/theme/store';
   import { resolveTargetPath } from './lib/preview/paths';
+  import { renderMarkdown } from './lib/preview/pipeline';
 
   const params = new URLSearchParams(location.search);
   const myLabel = params.get('win') ?? 'main';
@@ -273,6 +274,22 @@
     void openPath(resolved);
   }
 
+  async function resolveEmbed(target: string): Promise<string | null> {
+    const base = store.active?.path ?? null;
+    const resolved = resolveTargetPath(base, target);
+    try {
+      const content = await readFile(resolved);
+      // Do NOT pass resolveEmbed here. This nested render must leave raw
+      // embed placeholders in its HTML; the single top-level expandEmbeds
+      // recursion (which owns the shared ancestor chain and depth budget)
+      // resolves them. Passing resolveEmbed would start a fresh unbounded
+      // recursion on any self- or cross-embedding file.
+      return await renderMarkdown(content, { theme, expandEmbeds: false });
+    } catch {
+      return null;
+    }
+  }
+
   async function doOpen() {
     const picked = await pickFileToOpen();
     if (!picked) return;
@@ -371,7 +388,7 @@
     <div class="empty">Loading...</div>
   {/if}
 {:else}
-  <SplitView model={store.active!} {theme} contentZoom={contentZoom} onZoomBy={(d) => setZoom(contentZoom + d)} showToc={showToc} onTocSelect={() => {}} onOpenTarget={openTarget} />
+  <SplitView model={store.active!} {theme} contentZoom={contentZoom} onZoomBy={(d) => setZoom(contentZoom + d)} showToc={showToc} onTocSelect={() => {}} onOpenTarget={openTarget} resolveEmbed={resolveEmbed} />
   <ImagePaste model={store.active} />
 {/if}
 <StatusBar
