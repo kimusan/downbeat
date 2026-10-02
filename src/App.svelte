@@ -29,6 +29,7 @@
   let session = $state<Session | null>(null);
   let zen = $state(false);
   let contentZoom = $state(1);
+  let showToc = $state(false);
   function toggleZen() { zen = !zen; }
 
   // Default to the OS color scheme; Task 7 overrides this with the saved preference.
@@ -350,6 +351,8 @@
   zoomPct={Math.round(contentZoom * 100)}
   zen={zen}
   onZen={toggleZen}
+  showToc={showToc}
+  onToggleToc={() => (showToc = !showToc)}
 />
 {#if store.tabs.length > 0}
   <TabBar tabs={store.tabs} active={store.active} onActivate={(t) => { store.setActive(t); scheduleSessionSave(); }} onClose={closeTab} />
@@ -361,7 +364,7 @@
     <div class="empty">Loading...</div>
   {/if}
 {:else}
-  <SplitView model={store.active!} {theme} contentZoom={contentZoom} onZoomBy={(d) => setZoom(contentZoom + d)} />
+  <SplitView model={store.active!} {theme} contentZoom={contentZoom} onZoomBy={(d) => setZoom(contentZoom + d)} showToc={showToc} onTocSelect={() => {}} />
   <ImagePaste model={store.active} />
 {/if}
 <StatusBar

@@ -21,6 +21,8 @@
     onResetZoom,
     zen,
     onZen,
+    showToc,
+    onToggleToc,
   } = $props<{
     path: string | null;
     dirty: boolean;
@@ -40,6 +42,8 @@
     onResetZoom: () => void;
     zen: boolean;
     onZen: () => void;
+    showToc: boolean;
+    onToggleToc: () => void;
   }>();
 
   const modes: ViewMode[] = ['editor', 'split', 'preview'];
@@ -65,6 +69,7 @@
   <button class="zoom" title="Reset zoom" onclick={onResetZoom}>{zoomPct}%</button>
   <button onclick={onZoomIn} title="Zoom in" disabled={zoomPct >= 160}>+</button>
   <button class:active={zen} onclick={onZen} title="Zen mode (Esc to exit)">zen</button>
+  <button class:active={showToc} onclick={onToggleToc} title="Table of contents">toc</button>
 </div>
 
 <style>

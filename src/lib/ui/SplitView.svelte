@@ -6,23 +6,30 @@
   import { lineAtOffset, topForLine, prepareStamps, type LineStamp } from '../sync/sync';
   import { Range } from 'monaco-editor';
   import Lightbox from './Lightbox.svelte';
+  import Toc from './Toc.svelte';
 
   let {
     model,
     theme,
     contentZoom,
     onZoomBy,
+    showToc,
+    onTocSelect,
   } = $props<{
     model: TabModel;
     theme: EditorTheme;
     contentZoom: number;
     onZoomBy: (delta: number) => void;
+    showToc: boolean;
+    onTocSelect: (line: number) => void;
   }>();
 
   let editorEl = $state<HTMLDivElement | null>(null);
   let previewEl = $state<HTMLElement | null>(null);
   let previewHtml = $state('');
   let lightboxSrc = $state<string | null>(null);
+  let tocItems = $state<{ line: number; text: string; level: number }[]>([]);
+  let activeLine = $state<number | null>(null);
 
   const previewVisible = $derived(model.view === 'split' || model.view === 'preview');
   const editorVisible = $derived(model.view === 'split' || model.view === 'editor');
@@ -85,6 +92,12 @@
   $effect(() => {
     void previewHtml;
     refreshStamps();
+    tocItems = [];
+    if (!previewEl) return;
+    previewEl.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6').forEach((h) => {
+      const line = Number(h.dataset.line);
+      if (Number.isFinite(line)) tocItems.push({ line, text: h.textContent?.trim() ?? '', level: Number(h.tagName[1]) });
+    });
   });
 
   // Keep the monaco model value in sync with external content sets.
@@ -138,12 +151,26 @@
     return Math.min(Math.max(0, top), max);
   }
 
+  function headingAtOrBefore(line: number): number | null {
+    const at = tocItems.reduce((acc, h) => (h.line <= line ? h.line : acc), 0);
+    return at || null;
+  }
+
+  function scrollToTocLine(line: number) {
+    if (!previewEl) return;
+    refreshStamps();
+    previewProgrammatic = true;
+    previewEl.scrollTop = clampScrollTop(previewEl, topForLine(byLine, line));
+    setTimeout(() => { previewProgrammatic = false; }, GUARD_MS);
+  }
+
   function syncEditorToPreview() {
     if (!model.editor || !previewEl) return;
     refreshStamps();
     const line = editorLineAtTop();
     previewProgrammatic = true;
     previewEl.scrollTop = clampScrollTop(previewEl, topForLine(byLine, line));
+    activeLine = headingAtOrBefore(line);
     setTimeout(() => { previewProgrammatic = false; }, GUARD_MS);
   }
 
@@ -154,6 +181,7 @@
     editorProgrammatic = true;
     // Reveal near the top only if the line is not already visible.
     model.editor.revealRangeNearTopIfOutsideViewport(new Range(line, 1, line, 1));
+    activeLine = headingAtOrBefore(line);
     setTimeout(() => { editorProgrammatic = false; }, GUARD_MS);
   }
 
@@ -203,6 +231,9 @@
   {#if lightboxSrc}
     <Lightbox src={lightboxSrc} onClose={() => (lightboxSrc = null)} />
   {/if}
+  {#if showToc && previewVisible}
+    <Toc items={tocItems} {activeLine} onSelect={scrollToTocLine} />
+  {/if}
 </div>
 
 <style>
@@ -210,6 +241,7 @@
     display: flex;
     flex: 1;
     min-height: 0;
+    position: relative;
   }
   .pane { min-width: 0; min-height: 0; }
   .hidden { display: none; }
