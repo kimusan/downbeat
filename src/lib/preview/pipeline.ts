@@ -12,6 +12,7 @@ import rehypeStringify from 'rehype-stringify';
 import 'katex/dist/katex.min.css';
 import { lineNumbersPlugin } from './lineNumbers';
 import { calloutsPlugin } from './callouts';
+import { wikilinksPlugin } from './wikilinks';
 import { initShiki, shikiPlugin, type ShikiTheme } from './shiki';
 
 // The default schema is GitHub-flavored: it drops classes, inline styles, and
@@ -59,6 +60,7 @@ export async function renderMarkdown(
     .use(remarkMath)
     .use(footnote)
     .use(calloutsPlugin)
+    .use(wikilinksPlugin)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeRaw)
     .use(rehypeSanitize, sanitizeSchema)

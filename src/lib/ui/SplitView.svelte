@@ -15,6 +15,7 @@
     onZoomBy,
     showToc,
     onTocSelect,
+    onOpenTarget,
   } = $props<{
     model: TabModel;
     theme: EditorTheme;
@@ -22,6 +23,7 @@
     onZoomBy: (delta: number) => void;
     showToc: boolean;
     onTocSelect: (line: number) => void;
+    onOpenTarget: (target: string) => void;
   }>();
 
   let editorEl = $state<HTMLDivElement | null>(null);
@@ -198,6 +200,13 @@
   }
 
   function onPreviewClick(e: MouseEvent) {
+    const a = (e.target as HTMLElement | null)?.closest?.('a[data-wikilink]');
+    if (a instanceof HTMLAnchorElement) {
+      e.preventDefault();
+      const target = a.dataset.wikilink;
+      if (target) onOpenTarget(target);
+      return;
+    }
     const el = (e.target as HTMLElement | null)?.closest?.('img');
     if (el && el instanceof HTMLImageElement && el.src) lightboxSrc = el.src;
   }

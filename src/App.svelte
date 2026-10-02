@@ -16,6 +16,7 @@
   import { openWindowWithFiles } from './lib/tabs/windows';
   import { countWords, readingTime } from './lib/ui/stats';
   import { loadTheme, saveTheme, loadZoom, saveZoom } from './lib/theme/store';
+  import { resolveTargetPath } from './lib/preview/paths';
 
   const params = new URLSearchParams(location.search);
   const myLabel = params.get('win') ?? 'main';
@@ -266,6 +267,12 @@
     } catch (e) { error = String(e); }
   }
 
+  function openTarget(target: string) {
+    const base = store.active?.path ?? null;
+    const resolved = resolveTargetPath(base, target);
+    void openPath(resolved);
+  }
+
   async function doOpen() {
     const picked = await pickFileToOpen();
     if (!picked) return;
@@ -364,7 +371,7 @@
     <div class="empty">Loading...</div>
   {/if}
 {:else}
-  <SplitView model={store.active!} {theme} contentZoom={contentZoom} onZoomBy={(d) => setZoom(contentZoom + d)} showToc={showToc} onTocSelect={() => {}} />
+  <SplitView model={store.active!} {theme} contentZoom={contentZoom} onZoomBy={(d) => setZoom(contentZoom + d)} showToc={showToc} onTocSelect={() => {}} onOpenTarget={openTarget} />
   <ImagePaste model={store.active} />
 {/if}
 <StatusBar

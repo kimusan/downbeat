@@ -122,4 +122,11 @@ describe('renderMarkdown', () => {
     expect(html).not.toContain('callout');
     expect(html).toContain('just a quote');
   });
+
+  it('renders wikilinks with a data-wikilink attribute', async () => {
+    const html = await renderMarkdown('see [[guide/intro]] and [[other|the other]]', { theme: 'light' });
+    expect(html).toContain('data-wikilink="guide/intro"');
+    expect(html).toContain('data-wikilink="other"');
+    expect(html).toContain('the other');
+  });
 });
