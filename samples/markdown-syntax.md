@@ -92,3 +92,19 @@ This has a footnote.[^1]
 ## Image
 
 ![Sample](./sample.png)
+
+## Phase 3
+
+> [!NOTE]
+> This is a callout. The marker above makes this blockquote a styled note.
+
+See [[markdown-syntax]] for a wikilink to this file (it opens as a tab on click).
+
+```mermaid
+graph TD
+  A[Start] --> B{Decision}
+  B -->|yes| C[Done]
+  B -->|no| A
+```
+
+![[markdown-syntax]]
