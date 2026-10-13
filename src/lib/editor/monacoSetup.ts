@@ -1,4 +1,5 @@
 import * as monaco from 'monaco-editor';
+import { language as baseMarkdown } from 'monaco-editor/languages/definitions/markdown/markdown';
 import { EditorWorker } from '../../workers/monaco';
 
 export type EditorTheme = 'light' | 'dark';
@@ -13,6 +14,24 @@ export function setupMonaco(): void {
       return new Worker(EditorWorker, { type: 'module' });
     },
   };
+  // Monaco 0.57 has no merge API: setMonarchTokensProvider replaces the
+  // tokenizer, so the full base grammar is re-provided via spread. The new
+  // rules precede the base linecontent rules so they win over its link
+  // patterns for ![[...]] and [[...]].
+  const md = baseMarkdown as monaco.languages.IMonarchLanguage;
+  monaco.languages.setMonarchTokensProvider('markdown', {
+    ...md,
+    tokenizer: {
+      ...md.tokenizer,
+      linecontent: [
+        // Phase 3 constructs, placed before the base link rules so they win.
+        [/!\[\[[^\[\]]+?\]\]/, 'constant'],   // ![[embed]]
+        [/\[\[[^\[\]]+?\]\]/, 'type'],          // [[wikilink]] / [[wikilink|alias]]
+        [/\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/i, 'metatag'], // [!TYPE] callout marker
+        ...md.tokenizer.linecontent,
+      ],
+    },
+  });
 }
 
 const EDITOR_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions = {
