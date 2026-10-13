@@ -1236,6 +1236,13 @@ In `src/lib/ui/SplitView.svelte`:
   // for refreshStamps, recomputed by applyFolding, not observed by Svelte.
   let hiddenLines: Set<number> = new Set();
   let lastFoldedContent = '';
+  // The previewHtml the TOC was last computed from. Plain let. applyFolding()
+  // reads the $state foldedLines, so the render effect depends on it and
+  // re-runs on every fold toggle; without a guard that re-run would re-read
+  // heading textContent AFTER the +/− markers are injected and pollute every
+  // TOC entry with a glyph prefix. Recomputing the TOC only when previewHtml
+  // actually changed keeps the text marker-free.
+  let lastTocHtml = '';
 ```
 - **Update `refreshStamps()` to skip folded blocks.** A folded block is `display:none` and has no meaningful `offsetTop`; stamping it corrupts the scroll-sync map. Add one guard line to the existing collection loop:
 ```ts
@@ -1243,7 +1250,7 @@ In `src/lib/ui/SplitView.svelte`:
       if (hiddenLines.has(line)) return;   // folded: no valid offset
       raw.push({ line, top: el.offsetTop });
 ```
-- In the render `$effect` (the one that starts `void previewHtml; refreshStamps(); tocItems = [];`), reset fold state when the *document* changes (folds are per-document; a theme re-render keeps the same `model.content` and must not clear the user's folds), then call `applyFolding()` at the very end of that effect (after the TOC computation, so markers are injected after the TOC text is read):
+- In the render `$effect` (the one that starts `void previewHtml; refreshStamps(); tocItems = [];`), reset fold state when the *document* changes (folds are per-document; a theme re-render keeps the same `model.content` and must not clear the user's folds), then call `applyFolding()` at the very end of that effect. Guard the TOC recompute behind `lastTocHtml`: `applyFolding()` reads the `$state` `foldedLines`, so the effect depends on it and re-runs on every fold toggle, and the TOC block reads each heading's `textContent` *after* `applyFolding()` has injected the `+`/`−` marker. Recomputing the TOC only when `previewHtml` actually changed keeps the text marker-free:
 ```ts
     if (model.content !== lastFoldedContent) {
       foldedLines = new Set();
@@ -1251,7 +1258,15 @@ In `src/lib/ui/SplitView.svelte`:
       lastFoldedContent = model.content;
     }
     refreshStamps();
-    // ... existing TOC computation unchanged ...
+    if (!previewEl) return;
+    if (previewHtml !== lastTocHtml) {
+      lastTocHtml = previewHtml;
+      tocItems = [];
+      previewEl.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6').forEach((h) => {
+        const line = Number(h.dataset.line);
+        if (Number.isFinite(line)) tocItems.push({ line, text: h.textContent?.trim() ?? '', level: Number(h.tagName[1]) });
+      });
+    }
     applyFolding();
 ```
 - Add `applyFolding()`. It recomputes the hidden set from the fold ranges, applies `display` to every stamped block, (re)injects the fold markers on every heading, and re-stamps so scroll sync follows the new layout:
@@ -1283,8 +1298,11 @@ In `src/lib/ui/SplitView.svelte`:
       mk.onclick = () => {
         const next = new Set(foldedLines);
         if (next.has(h.line)) next.delete(h.line); else next.add(h.line);
+        // Writing the $state foldedLines is enough: the render effect
+        // depends on it (via applyFolding's read) and re-runs, applying the
+        // new hidden set and re-stamping. Do NOT call applyFolding() here,
+        // which would double-apply each toggle.
         foldedLines = next;
-        applyFolding();
       };
       el.prepend(mk);
     });
