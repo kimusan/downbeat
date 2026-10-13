@@ -39,7 +39,11 @@ async function expand(
       if (resolved === null) {
         value = `<div class="embed embed-not-found">embed not found: ${escapeHtml(target)}</div>`;
       } else {
-        const inner = await expand(resolved, resolve, depth - 1, nextChain);
+        const inner = (await expand(resolved, resolve, depth - 1, nextChain)).replace(
+          / data-line="\d+"/g,
+          '',
+        );
+        // Strip the embedded file's own data-line stamps so they can't collide with the host's line numbers (scroll sync / TOC / folding).
         value = `<div class="embed">${inner}</div>`;
       }
     }
