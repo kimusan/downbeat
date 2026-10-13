@@ -26,7 +26,7 @@
 - New pure helpers (unit-tested, no DOM):
   - `expandEmbeds(html: string, resolve: (t: string) => Promise<string | null>, depth: number): Promise<string>` (`src/lib/preview/embed.ts`)
   - `resolveTargetPath(basePath: string | null, target: string): string` (`src/lib/preview/paths.ts`) — resolves a wikilink/embed target against the current document's directory, adding a `.md` extension if missing.
-  - `foldRanges(headings: { line: number; level: number }[], folded: number[]): { hidden: Set<number> }` (`src/lib/ui/fold.ts`) — returns the set of block source-lines hidden by the given folded headings.
+  - `foldRanges(headings: { line: number; level: number }[], folded: number[]): FoldRange[]` plus `isHiddenLine(line: number, ranges: FoldRange[]): boolean` (`src/lib/ui/fold.ts`) — `foldRanges` returns the source-line span `[start, end)` for each folded heading's section (up to, not including, the next same-or-higher heading); `isHiddenLine` is true for any block line strictly inside a span. The span form (not a flat set of lines) is what lets the caller hide CONTENT blocks, not just sub-headings.
 - New components:
   - `src/lib/ui/Toc.svelte` — floating table of contents. Props: `{ items: { line: number; text: string; level: number }[]; activeLine: number | null; onSelect: (line: number) => void }`.
   - `src/lib/ui/Lightbox.svelte` — full-screen image overlay. Props: `{ src: string; onClose: () => void }`.
@@ -1132,7 +1132,7 @@ pure expandEmbeds helper is unit-tested."
 Create `src/lib/ui/fold.test.ts`:
 ```ts
 import { test, expect } from 'vitest';
-import { foldRanges } from './fold';
+import { foldRanges, isHiddenLine } from './fold';
 
 const headings = [
   { line: 1, level: 1 },  // A
@@ -1140,24 +1140,50 @@ const headings = [
   { line: 5, level: 2 },  //   A.2
   { line: 7, level: 1 },  // B
 ];
+// Simulated content lines between the headings.
+const contentLines = [2, 4, 6];
 
-test('folding a level-1 heading hides until the next level-1', () => {
-  const { hidden } = foldRanges(headings, [1]);
-  expect(hidden.has(3)).toBe(true);
-  expect(hidden.has(5)).toBe(true);
-  expect(hidden.has(7)).toBe(false);
+test('folding a level-1 heading hides the whole section until the next level-1', () => {
+  const ranges = foldRanges(headings, [1]);
+  expect(ranges).toEqual([{ start: 1, end: 7 }]);
+  // sub-headings and content in the section are hidden
+  expect(isHiddenLine(3, ranges)).toBe(true);
+  expect(isHiddenLine(5, ranges)).toBe(true);
+  expect(isHiddenLine(2, ranges)).toBe(true);
+  expect(isHiddenLine(6, ranges)).toBe(true);
+  // the folded heading itself and the next same-or-higher heading are NOT
+  expect(isHiddenLine(1, ranges)).toBe(false);
+  expect(isHiddenLine(7, ranges)).toBe(false);
 });
 
-test('folding a level-2 heading hides only its subsection', () => {
-  const { hidden } = foldRanges(headings, [3]);
-  expect(hidden.has(5)).toBe(true);
-  expect(hidden.has(1)).toBe(false);
-  expect(hidden.has(7)).toBe(false);
+test('folding a level-2 heading hides only its own subsection', () => {
+  const ranges = foldRanges(headings, [3]);
+  expect(ranges).toEqual([{ start: 3, end: 5 }]);
+  // content under A.1 is hidden
+  expect(isHiddenLine(4, ranges)).toBe(true);
+  // the SIBLING A.2 (same level) is the boundary, NOT hidden -- this is the
+  // case the old flat-set helper got wrong by treating a sibling as a cycle.
+  expect(isHiddenLine(5, ranges)).toBe(false);
+  expect(isHiddenLine(1, ranges)).toBe(false);
+  expect(isHiddenLine(7, ranges)).toBe(false);
+});
+
+test('folding a leaf heading folds an open-ended span (no sibling to stop at)', () => {
+  const hs = [{ line: 1, level: 1 }, { line: 3, level: 2 }];
+  const ranges = foldRanges(hs, [3]); // fold the leaf
+  expect(ranges).toEqual([{ start: 3, end: Infinity }]);
+  expect(isHiddenLine(1, ranges)).toBe(false);
+  expect(isHiddenLine(3, ranges)).toBe(false);
+  // content after the leaf IS in its (open) section
+  expect(isHiddenLine(4, ranges)).toBe(true);
 });
 
 test('no folded headings hides nothing', () => {
-  const { hidden } = foldRanges(headings, []);
-  expect(hidden.size).toBe(0);
+  const ranges = foldRanges(headings, []);
+  expect(ranges).toEqual([]);
+  for (const l of [...headings.map((h) => h.line), ...contentLines]) {
+    expect(isHiddenLine(l, ranges)).toBe(false);
+  }
 });
 ```
 
@@ -1166,27 +1192,35 @@ test('no folded headings hides nothing', () => {
 Create `src/lib/ui/fold.ts`:
 ```ts
 export interface FoldHeading { line: number; level: number; }
+export interface FoldRange { start: number; end: number; }
 
-// Given the document's headings (in source order) and the set of folded
-// heading lines, returns the set of block source-lines to hide. A folded
-// heading hides every following block up to (not including) the next heading
-// whose level is <= the folded heading's level.
-export function foldRanges(
-  headings: FoldHeading[],
-  folded: number[],
-): { hidden: Set<number> } {
-  const hidden = new Set<number>();
+// Returns the source-line span [start, end) for each folded heading's section.
+// A folded heading's section runs until the next heading whose level is <= its
+// own (or to Infinity if there is none). Returning spans (not a flat set of
+// lines) is deliberate: the caller hides every [data-line] block whose line
+// falls inside a span, so CONTENT blocks (paragraphs, lists, code) are hidden,
+// not just sub-headings. The folded heading's own line is the inclusive start
+// and is never hidden; `end` is the exclusive boundary.
+export function foldRanges(headings: FoldHeading[], folded: number[]): FoldRange[] {
   const foldedSet = new Set(folded);
+  const ranges: FoldRange[] = [];
   for (let i = 0; i < headings.length; i++) {
     const h = headings[i];
     if (!foldedSet.has(h.line)) continue;
+    let end = Infinity;
     for (let j = i + 1; j < headings.length; j++) {
-      const next = headings[j];
-      if (next.level <= h.level) break; // section ends
-      hidden.add(next.line);
+      if (headings[j].level <= h.level) { end = headings[j].line; break; }
     }
+    ranges.push({ start: h.line, end });
   }
-  return { hidden };
+  return ranges;
+}
+
+// True if `line` is strictly inside some folded section (start < line < end),
+// i.e. a block that should be hidden. The folded heading itself (line ===
+// start) stays visible.
+export function isHiddenLine(line: number, ranges: FoldRange[]): boolean {
+  return ranges.some((r) => line > r.start && line < r.end);
 }
 ```
 Run: `npx vitest run src/lib/ui/fold.test.ts` → should PASS (the red/green is about getting the boundary right).
@@ -1194,9 +1228,33 @@ Run: `npx vitest run src/lib/ui/fold.test.ts` → should PASS (the red/green is 
 - [ ] **Step 3: Apply folding in SplitView**
 
 In `src/lib/ui/SplitView.svelte`:
-- Import `foldRanges, type FoldHeading` from `./fold`.
-- Add state `let foldedLines = $state<Set<number>>(new Set());`
-- Add `applyFolding()`, called at the end of the render `$effect` (after `refreshStamps()` and the TOC computation):
+- Import `foldRanges, isHiddenLine, type FoldHeading` from `./fold`.
+- Add state (at the top of the `<script>`, with the other state):
+```ts
+  let foldedLines = $state<Set<number>>(new Set());
+  // Lines currently hidden by folding. Plain (non-$state) let: it is a cache
+  // for refreshStamps, recomputed by applyFolding, not observed by Svelte.
+  let hiddenLines: Set<number> = new Set();
+  let lastFoldedContent = '';
+```
+- **Update `refreshStamps()` to skip folded blocks.** A folded block is `display:none` and has no meaningful `offsetTop`; stamping it corrupts the scroll-sync map. Add one guard line to the existing collection loop:
+```ts
+      if (!Number.isFinite(line)) return;
+      if (hiddenLines.has(line)) return;   // folded: no valid offset
+      raw.push({ line, top: el.offsetTop });
+```
+- In the render `$effect` (the one that starts `void previewHtml; refreshStamps(); tocItems = [];`), reset fold state when the *document* changes (folds are per-document; a theme re-render keeps the same `model.content` and must not clear the user's folds), then call `applyFolding()` at the very end of that effect (after the TOC computation, so markers are injected after the TOC text is read):
+```ts
+    if (model.content !== lastFoldedContent) {
+      foldedLines = new Set();
+      hiddenLines = new Set();
+      lastFoldedContent = model.content;
+    }
+    refreshStamps();
+    // ... existing TOC computation unchanged ...
+    applyFolding();
+```
+- Add `applyFolding()`. It recomputes the hidden set from the fold ranges, applies `display` to every stamped block, (re)injects the fold markers on every heading, and re-stamps so scroll sync follows the new layout:
 ```ts
   function applyFolding() {
     if (!previewEl) return;
@@ -1205,15 +1263,18 @@ In `src/lib/ui/SplitView.svelte`:
       const line = Number(h.dataset.line);
       if (Number.isFinite(line)) heads.push({ line, level: Number(h.tagName[1]) });
     });
-    const { hidden } = foldRanges(heads, [...foldedLines]);
+    const ranges = foldRanges(heads, [...foldedLines]);
+    hiddenLines = new Set();
     previewEl.querySelectorAll<HTMLElement>('[data-line]').forEach((el) => {
       const line = Number(el.dataset.line);
-      el.style.display = hidden.has(line) ? 'none' : '';
+      if (!Number.isFinite(line)) return;
+      const hidden = isHiddenLine(line, ranges);
+      if (hidden) hiddenLines.add(line);
+      el.style.display = hidden ? 'none' : '';
     });
-    // (re)inject the fold markers
     previewEl.querySelectorAll<HTMLElement>('.fold-marker').forEach((mk) => mk.remove());
     heads.forEach((h) => {
-      const el = previewEl!.querySelector<HTMLElement>(`[data-line="${h.line}"]`);
+      const el = previewEl!.querySelector<HTMLElement>(`h[data-line="${h.line}"]`);
       if (!el) return;
       const folded = foldedLines.has(h.line);
       const mk = document.createElement('span');
@@ -1230,15 +1291,15 @@ In `src/lib/ui/SplitView.svelte`:
     refreshStamps();
   }
 ```
-- Call `applyFolding()` at the end of the render `$effect`.
+  Note: `previewEl!` inside the `heads.forEach` callback is required under strict TS because the `if (!previewEl) return;` guard at the top of the function does not narrow the closure.
 
 - [ ] **Step 4: Add fold-marker CSS**
 
-Append to `src/lib/preview/preview.css`:
+Append to `src/lib/preview/preview.css` (use the file's established `--preview-muted` variable, defined on `.preview` and its dark override, not the generic `--muted`):
 ```css
 .preview .fold-marker {
   display: inline-block; width: 18px; margin-right: 6px;
-  color: var(--muted, #656d76); user-select: none;
+  color: var(--preview-muted); user-select: none;
   border: 1px solid var(--border, #d0d7de); border-radius: 3px;
   text-align: center; font-size: 11px; line-height: 14px; cursor: pointer;
 }
@@ -1255,10 +1316,11 @@ Expected: check 0 errors; fold tests pass; build succeeds. (Actual folding + scr
 git add src/lib/ui/fold.ts src/lib/ui/fold.test.ts src/lib/ui/SplitView.svelte src/lib/preview/preview.css
 git commit -m "feat: fold sections by heading
 
-Each preview heading gets a fold marker; toggling it hides the section
-beneath it (up to the next same-or-higher-level heading) and re-stamps the
-scroll-sync lines so navigation stays aligned. The hide-set is computed by
-a pure, unit-tested foldRanges helper."
+Each preview heading gets a fold marker; toggling it hides the whole
+section beneath it (every block up to the next same-or-higher-level
+heading, content included) and re-stamps the scroll-sync lines so
+navigation stays aligned. The hidden blocks are computed by pure,
+unit-tested foldRanges/isHiddenLine helpers."
 ```
 
 ---
