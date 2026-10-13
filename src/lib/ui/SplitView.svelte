@@ -40,6 +40,11 @@
   // for refreshStamps, recomputed by applyFolding, not observed by Svelte.
   let hiddenLines: Set<number> = new Set();
   let lastFoldedContent = '';
+  // The previewHtml the TOC was last computed from. applyFolding() reads the
+  // $state foldedLines, so this effect depends on it and re-runs on every
+  // fold toggle; without a guard the re-run re-reads heading textContent
+  // after the +/− marker is injected and pollutes every TOC entry.
+  let lastTocHtml = '';
 
   const previewVisible = $derived(model.view === 'split' || model.view === 'preview');
   const editorVisible = $derived(model.view === 'split' || model.view === 'editor');
@@ -121,12 +126,15 @@
       lastFoldedContent = model.content;
     }
     refreshStamps();
-    tocItems = [];
     if (!previewEl) return;
-    previewEl.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6').forEach((h) => {
-      const line = Number(h.dataset.line);
-      if (Number.isFinite(line)) tocItems.push({ line, text: h.textContent?.trim() ?? '', level: Number(h.tagName[1]) });
-    });
+    if (previewHtml !== lastTocHtml) {
+      lastTocHtml = previewHtml;
+      tocItems = [];
+      previewEl.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6').forEach((h) => {
+        const line = Number(h.dataset.line);
+        if (Number.isFinite(line)) tocItems.push({ line, text: h.textContent?.trim() ?? '', level: Number(h.tagName[1]) });
+      });
+    }
     applyFolding();
   });
 
@@ -200,7 +208,6 @@
         const next = new Set(foldedLines);
         if (next.has(h.line)) next.delete(h.line); else next.add(h.line);
         foldedLines = next;
-        applyFolding();
       };
       el.prepend(mk);
     });
