@@ -7,6 +7,7 @@
   import { Range } from 'monaco-editor';
   import Lightbox from './Lightbox.svelte';
   import Toc from './Toc.svelte';
+  import { foldRanges, isHiddenLine, type FoldHeading } from './fold';
 
   let {
     model,
@@ -34,6 +35,11 @@
   let lightboxSrc = $state<string | null>(null);
   let tocItems = $state<{ line: number; text: string; level: number }[]>([]);
   let activeLine = $state<number | null>(null);
+  let foldedLines = $state<Set<number>>(new Set());
+  // Lines currently hidden by folding. Plain (non-$state) let: it is a cache
+  // for refreshStamps, recomputed by applyFolding, not observed by Svelte.
+  let hiddenLines: Set<number> = new Set();
+  let lastFoldedContent = '';
 
   const previewVisible = $derived(model.view === 'split' || model.view === 'preview');
   const editorVisible = $derived(model.view === 'split' || model.view === 'editor');
@@ -109,6 +115,11 @@
 
   $effect(() => {
     void previewHtml;
+    if (model.content !== lastFoldedContent) {
+      foldedLines = new Set();
+      hiddenLines = new Set();
+      lastFoldedContent = model.content;
+    }
     refreshStamps();
     tocItems = [];
     if (!previewEl) return;
@@ -116,6 +127,7 @@
       const line = Number(h.dataset.line);
       if (Number.isFinite(line)) tocItems.push({ line, text: h.textContent?.trim() ?? '', level: Number(h.tagName[1]) });
     });
+    applyFolding();
   });
 
   // Keep the monaco model value in sync with external content sets.
@@ -151,11 +163,48 @@
     const raw: LineStamp[] = [];
     previewEl.querySelectorAll<HTMLElement>('[data-line]').forEach((el) => {
       const line = Number(el.dataset.line);
-      if (Number.isFinite(line)) raw.push({ line, top: el.offsetTop });
+      if (!Number.isFinite(line)) return;
+      if (hiddenLines.has(line)) return;   // folded: no valid offset
+      raw.push({ line, top: el.offsetTop });
     });
     const { byTop: t, byLine: l } = prepareStamps(raw);
     byTop = t;
     byLine = l;
+  }
+
+  function applyFolding() {
+    if (!previewEl) return;
+    const heads: FoldHeading[] = [];
+    previewEl.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6').forEach((h) => {
+      const line = Number(h.dataset.line);
+      if (Number.isFinite(line)) heads.push({ line, level: Number(h.tagName[1]) });
+    });
+    const ranges = foldRanges(heads, [...foldedLines]);
+    hiddenLines = new Set();
+    previewEl.querySelectorAll<HTMLElement>('[data-line]').forEach((el) => {
+      const line = Number(el.dataset.line);
+      if (!Number.isFinite(line)) return;
+      const hidden = isHiddenLine(line, ranges);
+      if (hidden) hiddenLines.add(line);
+      el.style.display = hidden ? 'none' : '';
+    });
+    previewEl.querySelectorAll<HTMLElement>('.fold-marker').forEach((mk) => mk.remove());
+    heads.forEach((h) => {
+      const el = previewEl!.querySelector<HTMLElement>(`h[data-line="${h.line}"]`);
+      if (!el) return;
+      const folded = foldedLines.has(h.line);
+      const mk = document.createElement('span');
+      mk.className = 'fold-marker';
+      mk.textContent = folded ? '+' : '−';
+      mk.onclick = () => {
+        const next = new Set(foldedLines);
+        if (next.has(h.line)) next.delete(h.line); else next.add(h.line);
+        foldedLines = next;
+        applyFolding();
+      };
+      el.prepend(mk);
+    });
+    refreshStamps();
   }
 
   function editorLineAtTop(): number {
