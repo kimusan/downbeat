@@ -25,10 +25,14 @@
 <style>
   .status {
     display: flex; align-items: center; gap: 16px;
+    flex: 0 0 auto;                /* fixed natural height; content pane above absorbs spare height */
+    flex-wrap: nowrap;
+    min-width: 0;
     padding: 3px 12px; border-top: 1px solid var(--border, #d0d7de);
     background: var(--status-bg, #f6f8fa); font-size: 12px; color: var(--muted, #656d76);
   }
   :global(html[data-theme='dark']) .status { background: #161b22; color: #8b949e; }
   .spacer { flex: 1; }
+  .item { white-space: nowrap; }
   .dirty { color: #d29922; }
 </style>
