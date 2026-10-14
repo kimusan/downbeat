@@ -42,11 +42,11 @@
 - `src/lib/ui/HomeView.svelte` (new "page" layout) — Task 3
 - `src/lib/ui/MenuBar.svelte` (new), `src/lib/ui/Toolbar.svelte` (rework) — Task 4
 - `src/lib/theme/themes.ts` (new), `src/lib/theme/store.ts`, `src/lib/editor/monacoSetup.ts`, `src/App.svelte`, `src/lib/ui/MenuBar.svelte` — Task 5
-- `src/lib/theme/settings.ts` (new), `src/lib/ui/Settings.svelte` (new), `src/App.svelte` — Task 6
+- `src/lib/theme/settings.ts` (new), `src/lib/theme/settings.test.ts` (new), `src/lib/ui/Settings.svelte` (new), `src/App.svelte`, `src/lib/ui/SplitView.svelte` (customCss + spellcheck preview props) — Task 6
 - `src/lib/export/exportHtml.ts` (new), `src/lib/export/print.ts` (new), `src/App.svelte`, `src/lib/ui/MenuBar.svelte` — Task 7
 - `src/lib/editor/monacoSetup.ts`, `src/lib/editor/actions.ts` (new), `src/lib/ui/Toolbar.svelte`, `package.json` — Tasks 8-9
 - `src/lib/ui/QuickOpen.svelte` (new), `src/lib/ui/CommandPalette.svelte` (new), `src/App.svelte` — Task 10
-- `src/lib/ui/ImagePaste.svelte` (rich paste), `src/lib/editor/monacoSetup.ts` (spellcheck), `src/lib/theme/settings.ts` — Task 11
+- `src/lib/preview/htmlToMarkdown.ts` (new), `src/lib/preview/htmlToMarkdown.test.ts` (new), `src/lib/ui/ImagePaste.svelte` — Task 11
 
 ---
 
@@ -358,6 +358,7 @@ themes are a later increment."
 - Create: `src/lib/theme/settings.test.ts`
 - Create: `src/lib/ui/Settings.svelte`
 - Modify: `src/App.svelte`
+- Modify: `src/lib/ui/SplitView.svelte` (new `customCss` + `spellcheck` props, applied to the preview element)
 
 **Interfaces:**
 - `settings.ts`: `export interface AppSettings { vim: boolean; spellcheck: boolean; wordWrap: boolean; autosave: boolean; customCss: string; theme: ThemeId | 'system'; zoom: number; }` `export const DEFAULT_SETTINGS: AppSettings`; `export function normalizeSettings(raw: unknown): AppSettings` (pure, tested); `export async function loadSettings(): Promise<AppSettings>`; `export async function saveSettings(s: AppSettings): Promise<void>`. Persisted to the existing `settings` store under a new `settings` key (the `theme`/`zoom` keys remain for back-compat; `settings` is the source of truth going forward).
@@ -394,7 +395,7 @@ Each control calls `onUpdate({...settings, key: value})` on change. The backdrop
 
 - [ ] **Step 3: Wire into App.svelte**
 
-Add `showSettings = $state(false)`, `settings = $state(DEFAULT_SETTINGS)`. Load once on mount (read the settings object; use its `theme`/`zoom`). An effect applies `settings.theme`/`settings.zoom` (reuse the Task 5 resolution) and any editor-affecting settings (wordWrap via `updateOptions({ wordWrap })`, spellcheck; vim wiring lands in Task 8 — for now store the value and apply wordWrap + spellcheck). The View menu's "Settings..." (Task 4) sets `showSettings = true`. Save on update (`saveSettings`, debounced or immediate).
+Add `showSettings = $state(false)`, `settings = $state(DEFAULT_SETTINGS)`. Load once on mount (read the settings object). On load, SEED the existing Task 5 state from the settings object so there is one source of truth: set the theme preference (`theme = settings.theme`) and `contentZoom = settings.zoom` (then persist via the existing saveTheme/saveZoom is optional since settings is now canonical). An `$effect` applies editor-affecting settings to the active editor: `wordWrap` via `updateOptions({ wordWrap: settings.wordWrap ? 'on' : 'off' })` (mirrors the zoom effect pattern — read `settings.wordWrap` and `store.active?.editor`, apply on change and on tab adoption). **Spellcheck:** `monaco.editor` in 0.57 has NO spellcheck option, so apply it to the PREVIEW only: pass `spellcheck={settings.spellcheck}` to `SplitView` (a new prop) and set the `spellcheck` attribute on the preview element (an effect in SplitView sets `previewEl.spellcheck = spellcheck`). **Vim:** store the value only for now — Task 8 wires `settings.vim` to the editor; do NOT import monaco-vim in this task. **Autosave:** a `$state` save timer (reuse the existing 400ms `scheduleSessionSave` debounce pattern) that, when `settings.autosave` is on, auto-saves a dirty active tab periodically (e.g. a 20s interval effect that calls `doSave()` if `dirty && settings.autosave` and the tab has a path); keep it minimal and note it is best-effort. **Custom CSS:** pass `customCss={settings.customCss}` to `SplitView` (new prop); an effect in SplitView sets a `<style>` (or a bound element's) with the custom CSS so the preview reflects it. The View menu's "Settings..." (Task 4) sets `showSettings = true`. On any `onUpdate`, set `settings = s` and `saveSettings(s)` (immediate is fine); if the update changed `theme` or `zoom`, also seed the Task 5 state so they apply immediately.
 
 - [ ] **Step 4: Run check, test, build**
 
@@ -404,13 +405,16 @@ Expected: check 0/0, settings test green, build ok.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/lib/theme/settings.ts src/lib/theme/settings.test.ts src/lib/ui/Settings.svelte src/App.svelte
+git add src/lib/theme/settings.ts src/lib/theme/settings.test.ts src/lib/ui/Settings.svelte src/App.svelte src/lib/ui/SplitView.svelte
 git commit -m "feat: add a settings store and settings panel
 
 A single AppSettings object (vim, spellcheck, word wrap, autosave,
 custom CSS, theme, zoom) is persisted to the settings store and edited
-through a modal panel reachable from the menu. Editor-affecting values are
-applied to the active Monaco editor."
+through a modal panel reachable from the menu. Word wrap applies to the
+active editor; spellcheck applies to the preview (Monaco 0.57 has no
+spellcheck option) via a SplitView prop; custom CSS styles the preview;
+vim is stored for Task 8. The panel is a role=dialog with backdrop/Escape
+close and focus on open."
 ```
 
 **human-verify:** open Settings from the menu; toggle a value and confirm it applies (e.g. word wrap) and persists across relaunch; the panel closes on backdrop click and Escape; it looks right in light and dark.
@@ -630,19 +634,17 @@ Enter-select."
 
 ---
 
-### Task 11: Rich paste (HTML → Markdown) + spellcheck toggle
+### Task 11: Rich paste (HTML → Markdown)
 
 **Files:**
 - Create: `src/lib/preview/htmlToMarkdown.ts`
 - Create: `src/lib/preview/htmlToMarkdown.test.ts`
 - Modify: `src/lib/ui/ImagePaste.svelte`
-- Modify: `src/lib/editor/monacoSetup.ts`
-- Modify: `src/App.svelte`
+- (Spellcheck is fully handled in Task 6 — not touched here. `monacoSetup.ts` and `App.svelte` are unchanged by this task.)
 
 **Interfaces:**
 - Rich paste: the existing `paste` listener now also checks `e.clipboardData` for `text/html`; if present and the content has markup, convert to Markdown and insert; otherwise fall back to the existing plain-text behavior (image handling stays first).
 - `htmlToMarkdown(html: string): string` (pure + tested) using the already-present `hast-util-from-html` to parse and a small hast→markdown serializer (headings `#`, bold/italic, links, lists, paragraphs, code).
-- Spellcheck: apply `settings.spellcheck` to the preview element (`spellcheck` attr) and, if the on-disk Monaco version exposes it, the editor option; if Monaco cannot surface it, apply it to the preview only and note the limitation.
 
 - [ ] **Step 1: Write the failing htmlToMarkdown test**
 
@@ -664,9 +666,9 @@ Run → RED, then implement to GREEN (map `h1..h6`→`#`+text, `strong/b`→`**`
 
 In `ImagePaste.svelte`'s paste handler, before the default plain-text path: read `e.clipboardData?.getData('text/html')`; if it is present and contains an HTML tag (simple `/<[a-z]/i.test(html)`), `e.preventDefault()` and insert `htmlToMarkdown(html)` at the cursor (use the existing insert helper, adjusted to insert at the cursor). Keep the image branch first and the plain-text fallback last.
 
-- [ ] **Step 3: Wire spellcheck**
+- [ ] **Step 3: Confirm spellcheck (no work here)**
 
-An `$effect` in `App.svelte` reads `settings.spellcheck` and sets the preview element's `spellcheck` attribute and, if the on-disk Monaco version exposes it, the editor option; if Monaco has no spellcheck option, apply it to the preview only and note the editor limitation in the report. The toggle lives in Settings (Task 6).
+Spellcheck is fully wired in Task 6 (the Settings toggle feeds `settings.spellcheck`, which SplitView applies to the preview element; Monaco 0.57 has no spellcheck option). Task 11 does NOT re-wire it. (This step is a no-op note so the task list is honest about where spellcheck lives.)
 
 - [ ] **Step 4: Run check, test, build**
 
@@ -676,16 +678,16 @@ Expected: check 0/0, htmlToMarkdown test green, build ok.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/lib/preview/htmlToMarkdown.ts src/lib/preview/htmlToMarkdown.test.ts src/lib/ui/ImagePaste.svelte src/lib/editor/monacoSetup.ts src/App.svelte
-git commit -m "feat: rich-text paste to markdown and a spellcheck toggle
+git add src/lib/preview/htmlToMarkdown.ts src/lib/preview/htmlToMarkdown.test.ts src/lib/ui/ImagePaste.svelte
+git commit -m "feat: convert rich-text paste to markdown
 
 Pasting web/Word/Excel HTML converts to markdown (via hast) instead of
 dropping to plain text; images and plain text keep their existing paths.
-A settings toggle enables spellcheck on the preview (and the editor where
-Monaco supports it)."
+The spellcheck toggle was moved to Task 6 (settings), so it is not part
+of this change."
 ```
 
-**human-verify:** copy a styled paragraph/heading/list from a browser or Word into the editor; it lands as markdown (headings, bold, links, list items) not a blob of text. Toggle spellcheck and confirm the preview shows misspellings; confirm plain-text and image paste still work.
+**human-verify:** copy a styled paragraph/heading/list from a browser or Word into the editor; it lands as markdown (headings, bold, links, list items) not a blob of text; confirm plain-text and image paste still work.
 
 ---
 
@@ -693,7 +695,7 @@ Monaco supports it)."
 
 - UI alignment (user additions): icons (Task 1), menu bar (Task 4), status bar pinned to bottom (Task 2), home page (Task 3).
 - Full theme system + follow-system: Task 5. (VS Code theme *import* — parse a theme JSON and generate CSS vars + a Monaco theme — is a follow-on; Task 5 lays the preset/vars foundation it plugs into. Note it as the next increment.)
-- Settings UI + spellcheck toggle + custom CSS: Tasks 6 + 11.
+- Settings UI + spellcheck toggle + custom CSS: Task 6 (spellcheck and custom CSS apply to the preview via SplitView props; word wrap to the editor; vim stored for Task 8).
 - HTML export + print to PDF: Task 7.
 - Vim mode: Task 8.
 - Formatting toolbar: Task 9.
