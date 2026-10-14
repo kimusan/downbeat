@@ -1,6 +1,5 @@
 <script lang="ts">
   import { readFile, writeFile, pickFileToOpen, pickSavePath } from './lib/doc';
-  import { type EditorTheme } from './lib/editor/monacoSetup';
   import { TabsStore } from './lib/tabs/TabsStore.svelte';
   import type { TabModel } from './lib/tabs/TabModel.svelte';
   import { loadSession, addRecent, mutateSession, type Session } from './lib/tabs/session';
@@ -17,6 +16,7 @@
   import { openWindowWithFiles } from './lib/tabs/windows';
   import { countWords, readingTime } from './lib/ui/stats';
   import { loadTheme, saveTheme, loadZoom, saveZoom } from './lib/theme/store';
+  import { resolveTheme, systemTheme, type ThemeId } from './lib/theme/themes';
   import { resolveTargetPath } from './lib/preview/paths';
   import { renderMarkdown } from './lib/preview/pipeline';
 
@@ -28,17 +28,13 @@
   const store = new TabsStore({ readFile });
 
   let error = $state('');
-  let theme = $state<EditorTheme>('light');
+  let theme = $state<'light' | 'dark' | 'system'>('system');
+  let systemBase = $state<'light' | 'dark'>(systemTheme());
   let session = $state<Session | null>(null);
   let zen = $state(false);
   let contentZoom = $state(1);
   let showToc = $state(false);
   function toggleZen() { zen = !zen; }
-
-  // Default to the OS color scheme; Task 7 overrides this with the saved preference.
-  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
-    theme = 'dark';
-  }
 
   const active = $derived(store.active);
   const dirty = $derived(!!active?.dirty);
@@ -49,10 +45,29 @@
   const activeView = $derived(active?.view ?? null);
   const cursor = $derived(active?.cursor ?? { line: 1, col: 1 });
 
-  // Keep the document root in sync so global css vars and preview styles flip.
+  // The resolved base: an explicit preference wins; otherwise follow the OS.
+  const resolvedBase = $derived(theme === 'system' ? systemBase : theme);
+
+  // Apply the active preset's CSS vars to the document root (overriding the
+  // static :root/[data-theme] rules) and keep dataset.theme in sync so the
+  // existing global CSS overrides keep working.
   $effect(() => {
     void theme;
-    document.documentElement.dataset.theme = theme;
+    void systemBase;
+    const root = document.documentElement;
+    for (const [k, v] of Object.entries(resolveTheme(resolvedBase).vars)) {
+      root.style.setProperty(k, v);
+    }
+    root.dataset.theme = resolvedBase;
+  });
+
+  // Follow-system: track OS color scheme changes live.
+  $effect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => { systemBase = e.matches ? 'dark' : 'light'; };
+    mq.addEventListener('change', onChange);
+    return () => { mq.removeEventListener('change', onChange); };
   });
 
   $effect(() => {
@@ -60,11 +75,11 @@
     document.documentElement.dataset.zen = zen ? 'true' : 'false';
   });
 
-  // One-time load: if the user previously chose a theme, it wins over the OS default.
+  // One-time load: the saved preference (if any) wins over the 'system' default.
   $effect(() => {
     let active = true;
     void loadTheme().then((saved) => {
-      if (active && saved) theme = saved;
+      if (active && saved) theme = saved as 'light' | 'dark' | 'system';
     });
     return () => { active = false; };
   });
@@ -87,6 +102,12 @@
   function setZoom(z: number) {
     contentZoom = Math.min(1.6, Math.max(0.8, Math.round(z * 10) / 10));
     void saveZoom(contentZoom);
+  }
+
+  // Sets the theme PREFERENCE (the menu radios and toolbar toggle both feed it).
+  function setThemePref(t: ThemeId | 'system') {
+    theme = t as 'light' | 'dark' | 'system';
+    void saveTheme(t);
   }
 
   $effect(() => {
@@ -285,7 +306,7 @@
       // recursion (which owns the shared ancestor chain and depth budget)
       // resolves them. Passing resolveEmbed would start a fresh unbounded
       // recursion on any self- or cross-embedding file.
-      return await renderMarkdown(content, { theme, expandEmbeds: false });
+      return await renderMarkdown(content, { theme: resolvedBase, expandEmbeds: false });
     } catch {
       return null;
     }
@@ -385,16 +406,16 @@
   onView={(v) => { if (store.active) { store.active.view = v; scheduleSessionSave(); } }}
   onToggleToc={() => (showToc = !showToc)}
   onZen={toggleZen}
-  onTheme={(t) => { theme = t; void saveTheme(t); }}
+  onTheme={setThemePref}
   onSettings={() => {}}
 />
 <Toolbar
   {path}
   {dirty}
-  {theme}
+  theme={resolvedBase}
   activeView={activeView}
   hasTab={store.tabs.length > 0}
-  onTheme={(t) => { theme = t; void saveTheme(t); }}
+  onTheme={setThemePref}
   onView={(v) => { if (store.active) { store.active.view = v; scheduleSessionSave(); } }}
   onZoomIn={() => setZoom(contentZoom + 0.1)}
   onZoomOut={() => setZoom(contentZoom - 0.1)}
@@ -415,7 +436,7 @@
     <div class="empty">Loading...</div>
   {/if}
 {:else}
-  <SplitView model={store.active!} {theme} contentZoom={contentZoom} onZoomBy={(d) => setZoom(contentZoom + d)} showToc={showToc} onTocSelect={() => {}} onOpenTarget={openTarget} resolveEmbed={resolveEmbed} />
+  <SplitView model={store.active!} theme={resolvedBase} contentZoom={contentZoom} onZoomBy={(d) => setZoom(contentZoom + d)} showToc={showToc} onTocSelect={() => {}} onOpenTarget={openTarget} resolveEmbed={resolveEmbed} />
   <ImagePaste model={store.active} />
 {/if}
 <StatusBar

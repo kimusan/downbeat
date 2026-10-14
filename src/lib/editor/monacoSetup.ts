@@ -2,7 +2,7 @@ import * as monaco from 'monaco-editor';
 import { language as baseMarkdown } from 'monaco-editor/languages/definitions/markdown/markdown';
 import { EditorWorker } from '../../workers/monaco';
 
-export type EditorTheme = 'light' | 'dark';
+export type EditorTheme = 'light' | 'dark' | string;
 
 let configured = false;
 
@@ -50,8 +50,14 @@ const EDITOR_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions = {
   fixedOverflowWidgets: true,
 };
 
+function monacoTheme(theme: EditorTheme): string {
+  // Builtins map to their Monaco themes; any other (custom) id falls back to
+  // the closest builtin. A custom theme's own token theme is a later concern.
+  return theme === 'light' ? 'vs' : 'vs-dark';
+}
+
 export function setEditorTheme(theme: EditorTheme): void {
-  monaco.editor.setTheme(theme === 'dark' ? 'vs-dark' : 'vs');
+  monaco.editor.setTheme(monacoTheme(theme));
 }
 
 export function createEditor(
@@ -62,7 +68,7 @@ export function createEditor(
   return monaco.editor.create(container, {
     value: '',
     language: 'markdown',
-    theme: theme === 'dark' ? 'vs-dark' : 'vs',
+    theme: monacoTheme(theme),
     ...EDITOR_OPTIONS,
   });
 }

@@ -1,4 +1,5 @@
 import { load as loadStore } from '@tauri-apps/plugin-store';
+import { PRESETS, type ThemeId } from './themes';
 
 const STORE_NAME = 'settings';
 const KEY = 'theme';
@@ -11,15 +12,16 @@ function store() {
   return storePromise;
 }
 
-export async function loadTheme(): Promise<'light' | 'dark' | null> {
+export async function loadTheme(): Promise<ThemeId | 'system' | null> {
   const s = await store();
   const value = await s.get<string | null>(KEY);
-  return value === 'light' || value === 'dark' ? value : null;
+  if (typeof value !== 'string') return null;
+  return value === 'system' || PRESETS.some((p) => p.id === value) ? value : null;
 }
 
-export async function saveTheme(t: 'light' | 'dark'): Promise<void> {
+export async function saveTheme(id: ThemeId | 'system'): Promise<void> {
   const s = await store();
-  await s.set(KEY, t);
+  await s.set(KEY, id);
 }
 
 export async function loadZoom(): Promise<number | null> {

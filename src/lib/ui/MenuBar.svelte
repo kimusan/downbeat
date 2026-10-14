@@ -1,8 +1,9 @@
 <script lang="ts">
   import { icon } from './icons';
   import { ask } from '@tauri-apps/plugin-dialog';
-  import type { EditorTheme } from '../editor/monacoSetup';
   import type { ViewMode } from './types';
+
+  type ThemePref = 'light' | 'dark' | 'system';
 
   let {
     dirty,
@@ -33,7 +34,7 @@
     activeView: ViewMode | null;
     showToc: boolean;
     zen: boolean;
-    theme: EditorTheme;
+    theme: ThemePref;
     zoomPct: number;
     onNew: () => void;
     onOpen: () => void;
@@ -48,7 +49,7 @@
     onView: (v: ViewMode) => void;
     onToggleToc: () => void;
     onZen: () => void;
-    onTheme: (t: EditorTheme) => void;
+    onTheme: (t: ThemePref) => void;
     onSettings: () => void;
   }>();
 
@@ -103,6 +104,7 @@
         { sep: true },
         { icon: 'sun', label: 'Theme: light', checked: theme === 'light', action: () => onTheme('light') },
         { icon: 'moon', label: 'Theme: dark', checked: theme === 'dark', action: () => onTheme('dark') },
+        { icon: 'panel', label: 'Theme: system', checked: theme === 'system', action: () => onTheme('system') },
         { sep: true },
         { label: 'Settings...', action: onSettings },
       ] as Item[],
