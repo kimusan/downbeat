@@ -133,11 +133,11 @@ means each icon inherits its button's theme text color automatically."
 
 - [ ] **Step 1: Make the status bar a fixed-height, non-growing bottom bar**
 
-In `src/lib/ui/StatusBar.svelte`'s `<style>`, change `.status` so it cannot grow with its content and cannot wrap, and give it `flex: 1 0 auto` so the flex column pins it to the bottom (the content pane above it gets `flex: 1`). Concretely update the rule to include:
+In `src/lib/ui/StatusBar.svelte`'s `<style>`, change `.status` so it cannot grow with its content, cannot shrink, and cannot wrap, and give it `flex: 0 0 auto` (natural height, never compressed). The content pane above it has `flex: 1` and absorbs all spare height, which is what pins the bar to the bottom. (Do NOT use `flex: 1 0 auto`: `flex-grow: 1` would make the bar split spare vertical space with the content pane and balloon.) Concretely update the rule to include:
 ```css
 .status {
   display: flex; align-items: center; gap: 16px;
-  flex: 1 0 auto;               /* pin to the bottom of the #app column */
+  flex: 0 0 auto;                /* fixed natural height; content pane above absorbs spare height */
   flex-wrap: nowrap;
   min-width: 0;
   padding: 3px 12px; border-top: 1px solid var(--border, #d0d7de);
@@ -163,7 +163,7 @@ git commit -m "fix: dock the status bar to the bottom of the window
 
 The status bar is the last child of the #app flex column but could sit
 above the content when the pane did not fill the height. Give it
-flex: 1 0 auto and nowrap so it always occupies the bottom edge and its
+flex: 0 0 auto and nowrap so it always occupies the bottom edge and its
 labels never wrap."
 ```
 
