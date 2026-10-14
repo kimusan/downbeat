@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { icon } from './icons';
   import type { EditorTheme } from '../editor/monacoSetup';
   import type { ViewMode } from './types';
 
@@ -8,11 +9,6 @@
     theme,
     activeView,
     hasTab,
-    onOpen,
-    onSave,
-    onSaveAs,
-    onNew,
-    onNewWindow,
     onTheme,
     onView,
     zoomPct,
@@ -29,11 +25,6 @@
     theme: EditorTheme;
     activeView: ViewMode | null;
     hasTab: boolean;
-    onOpen: () => void;
-    onSave: () => void;
-    onSaveAs: () => void;
-    onNew: () => void;
-    onNewWindow: () => void;
     onTheme: (t: EditorTheme) => void;
     onView: (v: ViewMode) => void;
     zoomPct: number;
@@ -50,26 +41,22 @@
 </script>
 
 <div class="toolbar">
-  <button onclick={onNew}>New</button>
-  <button onclick={onOpen}>Open</button>
-  <button onclick={onSave} disabled={!dirty}>Save</button>
-  <button onclick={onSaveAs} disabled={!hasTab}>Save As</button>
-  <button onclick={onNewWindow} disabled={!hasTab}>Window</button>
   <span class="spacer"></span>
   {#if path}<span class="title" title={path}>{dirty ? '• ' : ''}{path.split(/[\\/]/).pop()}</span>{/if}
+  <span class="spacer"></span>
   <div class="modes" role="group" aria-label="View mode" class:disabled={!hasTab}>
     {#each modes as m}
       <button class:active={activeView === m} onclick={() => onView(m)}>{m}</button>
     {/each}
   </div>
-  <button class="theme" onclick={() => onTheme(theme === 'dark' ? 'light' : 'dark')}>
-    {theme === 'dark' ? 'light' : 'dark'}
+  <button class="iconbtn theme" onclick={() => onTheme(theme === 'dark' ? 'light' : 'dark')} title="Toggle theme">
+    {@html icon(theme === 'dark' ? 'sun' : 'moon')}
   </button>
-  <button onclick={onZoomOut} title="Zoom out" disabled={zoomPct <= 80}>-</button>
+  <button class="iconbtn" onclick={onZoomOut} title="Zoom out" disabled={zoomPct <= 80}>{@html icon('zoom-out')}</button>
   <button class="zoom" title="Reset zoom" onclick={onResetZoom}>{zoomPct}%</button>
-  <button onclick={onZoomIn} title="Zoom in" disabled={zoomPct >= 160}>+</button>
-  <button class:active={zen} onclick={onZen} title="Zen mode (Esc to exit)">zen</button>
-  <button class:active={showToc} onclick={onToggleToc} title="Table of contents">toc</button>
+  <button class="iconbtn" onclick={onZoomIn} title="Zoom in" disabled={zoomPct >= 160}>{@html icon('zoom-in')}</button>
+  <button class="iconbtn" class:active={zen} onclick={onZen} title="Zen mode (Esc to exit)">{@html icon('list-tree')}</button>
+  <button class="iconbtn" class:active={showToc} onclick={onToggleToc} title="Table of contents">{@html icon('panel')}</button>
 </div>
 
 <style>
@@ -85,6 +72,7 @@
   .modes button { border: none; background: transparent; padding: 4px 10px; cursor: pointer; }
   .modes button.active { background: var(--border, #d0d7de); }
   .modes.disabled { opacity: 0.5; pointer-events: none; }
+  .iconbtn { display: flex; align-items: center; }
   button { cursor: pointer; padding: 4px 10px; }
   button.active { background: var(--border, #d0d7de); }
   button:disabled { opacity: 0.5; cursor: default; }

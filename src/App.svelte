@@ -8,6 +8,7 @@
   import HomeView from './lib/ui/HomeView.svelte';
   import StatusBar from './lib/ui/StatusBar.svelte';
   import TabBar from './lib/ui/TabBar.svelte';
+  import MenuBar from './lib/ui/MenuBar.svelte';
   import Toolbar from './lib/ui/Toolbar.svelte';
   import ImagePaste from './lib/ui/ImagePaste.svelte';
   import { ask } from '@tauri-apps/plugin-dialog';
@@ -351,22 +352,48 @@
       e.preventDefault();
       if (dirty) (path ? doSave() : doSaveAs());
     }
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key === 'n') { e.preventDefault(); store.newUntitled(); }
+      else if (e.key === 'o') { e.preventDefault(); doOpen(); }
+      else if (e.key === '+' || e.key === '=') { e.preventDefault(); setZoom(contentZoom + 0.1); }
+      else if (e.key === '-') { e.preventDefault(); setZoom(contentZoom - 0.1); }
+      else if (e.key === '0') { e.preventDefault(); setZoom(1); }
+    }
   }
   window.addEventListener('keydown', onKeyDown);
 </script>
 
 {#if error}<div class="error-bar">{error}</div>{/if}
+<MenuBar
+  {dirty}
+  hasTab={store.tabs.length > 0}
+  {activeView}
+  {showToc}
+  {zen}
+  {theme}
+  zoomPct={Math.round(contentZoom * 100)}
+  onNew={() => store.newUntitled()}
+  onOpen={doOpen}
+  onSave={doSave}
+  onSaveAs={doSaveAs}
+  onNewWindow={onNewWindow}
+  onExportHtml={() => {}}
+  onExportPdf={() => {}}
+  onZoomIn={() => setZoom(contentZoom + 0.1)}
+  onZoomOut={() => setZoom(contentZoom - 0.1)}
+  onResetZoom={() => setZoom(1)}
+  onView={(v) => { if (store.active) { store.active.view = v; scheduleSessionSave(); } }}
+  onToggleToc={() => (showToc = !showToc)}
+  onZen={toggleZen}
+  onTheme={(t) => { theme = t; void saveTheme(t); }}
+  onSettings={() => {}}
+/>
 <Toolbar
   {path}
   {dirty}
   {theme}
   activeView={activeView}
   hasTab={store.tabs.length > 0}
-  onOpen={doOpen}
-  onSave={doSave}
-  onSaveAs={doSaveAs}
-  onNew={() => store.newUntitled()}
-  onNewWindow={onNewWindow}
   onTheme={(t) => { theme = t; void saveTheme(t); }}
   onView={(v) => { if (store.active) { store.active.view = v; scheduleSessionSave(); } }}
   onZoomIn={() => setZoom(contentZoom + 0.1)}
