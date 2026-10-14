@@ -26,7 +26,7 @@
 ## Interfaces (whole phase)
 
 - Icon system (`src/lib/ui/icons.ts`, new): `export function icon(name: IconName): string` returning an inline `<svg>` string, and `export type IconName = 'file-plus' | 'folder' | 'save' | 'save-all' | 'export' | 'print' | 'zoom-in' | 'zoom-out' | 'search' | 'moon' | 'sun' | 'list-tree' | 'panel' | 'close' | 'chevron-down' | 'bold' | 'italic' | 'heading' | 'link' | 'table' | 'code' | 'list' | 'check' | 'info'`. Used in templates as `{@html icon('save')}`. No new dependency.
-- Theme system: a `Theme` model. `src/lib/theme/themes.ts` (new): `export interface ThemePreset { id: string; name: string; monaco: string; vars: Record<string, string>; }` and `export const PRESETS: ThemePreset[]` (light, dark) plus `export function systemTheme(): 'light' | 'dark'`. `src/lib/theme/store.ts` generalizes: `loadTheme(): Promise<ThemeId | 'system' | null>`, `saveTheme(id: ThemeId | 'system')`. The resolved theme (`'light'` | `'dark'` | a custom id) is applied by setting CSS variables on the document root and calling a new `setMonacoTheme(resolvedId)` in monacoSetup (which `defineTheme`s non-builtin themes).
+- Theme system: a `Theme` model. `src/lib/theme/themes.ts` (new): `export interface ThemePreset { id: string; name: string; monaco: string; vars: Record<string, string>; }` and `export const PRESETS: ThemePreset[]` (light, dark) plus `export function systemTheme(): 'light' | 'dark'` (defensive under node) and `export function resolveTheme(id: ThemeId | 'system'): ThemePreset`. `src/lib/theme/store.ts` generalizes: `loadTheme(): Promise<ThemeId | 'system' | null>`, `saveTheme(id: ThemeId | 'system')`. The resolved base (`'light' | 'dark'`) is applied by writing the preset's CSS vars on the document root (an App effect) and passing the base to the existing `setEditorTheme` (generalized in place to accept any `EditorTheme`, falling back to a builtin for unknown ids). The View menu gains a "Theme: system" item.
 - Settings (`src/lib/theme/settings.ts` new store + `src/lib/ui/Settings.svelte` new panel): a settings object persisted to `settings.json` (existing store) under a new `settings` key; UI is a modal/panel toggled from the menu and the toolbar.
 - Export (`src/lib/export/exportHtml.ts` new): `export async function toStandaloneHtml(text: string, theme: EditorTheme, customCss?: string): Promise<string>` returning a full `<!doctype html>` document with the preview CSS, KaTeX CSS, the rendered body, and inlined Mermaid SVGs; and `src/lib/export/print.ts`: `export function printToPdf()` triggering the webview print. Wired into the File menu and `Ctrl+Shift+E`.
 - Menu bar (`src/lib/ui/MenuBar.svelte` new): replaces the left action-button cluster in Toolbar. Props are the existing `onOpen/onSave/onSaveAs/onNew/onNewWindow` plus `onExportHtml/onExportPdf`.
@@ -41,7 +41,7 @@
 - `src/lib/ui/StatusBar.svelte`, `src/app.css` (status bar pin) — Task 2
 - `src/lib/ui/HomeView.svelte` (new "page" layout) — Task 3
 - `src/lib/ui/MenuBar.svelte` (new), `src/lib/ui/Toolbar.svelte` (rework) — Task 4
-- `src/lib/theme/themes.ts` (new), `src/lib/theme/store.ts`, `src/lib/editor/monacoSetup.ts`, `src/lib/preview/shiki.ts`, `src/lib/preview/pipeline.ts`, `src/app.css`, `src/App.svelte` — Task 5
+- `src/lib/theme/themes.ts` (new), `src/lib/theme/store.ts`, `src/lib/editor/monacoSetup.ts`, `src/App.svelte`, `src/lib/ui/MenuBar.svelte` — Task 5
 - `src/lib/theme/settings.ts` (new), `src/lib/ui/Settings.svelte` (new), `src/App.svelte` — Task 6
 - `src/lib/export/exportHtml.ts` (new), `src/lib/export/print.ts` (new), `src/App.svelte`, `src/lib/ui/MenuBar.svelte` — Task 7
 - `src/lib/editor/monacoSetup.ts`, `src/lib/editor/actions.ts` (new), `src/lib/ui/Toolbar.svelte`, `package.json` — Tasks 8-9
@@ -277,16 +277,15 @@ menu items are wired to handlers that later tasks implement."
 - Create: `src/lib/theme/themes.test.ts`
 - Modify: `src/lib/theme/store.ts`
 - Modify: `src/lib/editor/monacoSetup.ts`
-- Modify: `src/lib/preview/shiki.ts`
-- Modify: `src/lib/preview/pipeline.ts`
-- Modify: `src/app.css`
 - Modify: `src/App.svelte`
+- Modify: `src/lib/ui/MenuBar.svelte` (View menu gains a third theme item, "Theme: system"; its `theme` prop now carries the PREFERENCE — `'light' | 'dark' | 'system'` — so the right radio is checked, and `onTheme` sets the preference. `Toolbar` needs no change: it keeps receiving the resolved base and toggles to an explicit theme.)
+- (NO changes to `src/lib/preview/shiki.ts`, `src/lib/preview/pipeline.ts`, or `src/app.css` — the static `:root`/`[data-theme]` CSS is the fallback for the two builtins; runtime vars are written by the App effect. `PreviewTheme` stays binary; the App passes the resolved base to it.)
 
 **Interfaces:**
 - `themes.ts`: `export type ThemeId = 'light' | 'dark' | string;` `export interface ThemePreset { id: string; name: string; monaco: string; vars: Record<string, string>; }` `export const PRESETS: ThemePreset[]` (light, dark); `export function resolveTheme(id: ThemeId | 'system'): ThemePreset`; `export function systemTheme(): 'light' | 'dark'`.
 - `store.ts`: `loadTheme(): Promise<ThemeId | 'system' | null>`; `saveTheme(id: ThemeId | 'system')`.
-- `monacoSetup.ts`: `export type EditorTheme = 'light' | 'dark' | string;` `export function setMonacoTheme(id: EditorTheme)` (builtin → `setTheme`, else `defineTheme` + `setTheme`).
-- `shiki.ts` / `pipeline.ts`: `THEME_MAP` and `ShikiTheme` generalize from the binary to the resolved shiki theme (default remains github-light / github-dark; a custom theme maps to its closest bundled shiki theme for now — full shiki-theme-from-preset is a later concern, so keep light/dark shiki for all and note it).
+- `monacoSetup.ts`: `export type EditorTheme = 'light' | 'dark' | string;` the existing `export function setEditorTheme(theme: EditorTheme)` is generalized in place (do NOT add a new `setMonacoTheme` function): builtin `'light'` → `setTheme('vs')`, `'dark'` → `setTheme('vs-dark')`, any other id → fall back to the closest builtin (a custom theme's own Monaco token theme is a later concern). Callers (SplitView's theme effect, the tabs.test.ts mock) are updated to the new type.
+- `shiki.ts` / `pipeline.ts`: NO signature changes. `PreviewTheme` stays `'light' | 'dark'`; `THEME_MAP` and the shiki theme set stay as-is. The app passes the RESOLVED base (`resolved.id`, always `'light'`/`'dark'` since the only presets are light/dark) to `renderMarkdown` and the editor — a future custom theme would map to its closest bundled shiki theme at that boundary. Full shiki-theme-from-preset is explicitly a later concern; note it in the commit body.
 
 - [ ] **Step 1: Write the failing test (theme → CSS vars + resolution)**
 
@@ -315,7 +314,7 @@ Run `npx vitest run src/lib/theme/themes.test.ts` → RED (module missing).
 
 - [ ] **Step 2: Implement themes.ts**
 
-Create `src/lib/theme/themes.ts`. `PRESETS` = light and dark, where `vars` are exactly the values currently in `src/app.css` `:root` and `html[data-theme='dark']` (and the callout vars — include them too so a custom theme carries callout colors). Each preset's `monaco` is `'vs'` / `'vs-dark'`. `systemTheme()` returns `'dark'` if `matchMedia('(prefers-color-scheme: dark)').matches` else `'light'`. `resolveTheme(id)`: if `'system'` → `PRESETS.find(p => p.id === systemTheme())`; else find by id; else fall back to light.
+Create `src/lib/theme/themes.ts`. `PRESETS` = light and dark, where `vars` are exactly the values currently in `src/app.css` `:root` and `html[data-theme='dark']` (and the callout vars — include them too so a custom theme carries callout colors; the light preset gets the `:root` values, the dark preset the `html[data-theme='dark']` values). Each preset's `monaco` is `'vs'` / `'vs-dark'`. `systemTheme()` returns `'dark'` if `matchMedia('(prefers-color-scheme: dark)').matches` else `'light'` — but it MUST be defensive: `vitest` runs in the `node` environment (no `window`/`matchMedia`), so guard with `typeof window !== 'undefined' && window.matchMedia?.(...)?.matches` and return `'light'` when unavailable (the brief's test calls `resolveTheme('system')` and must pass in node). `resolveTheme(id)`: if `'system'` → `PRESETS.find(p => p.id === systemTheme())`; else find by id; else fall back to light.
 
 - [ ] **Step 3: Generalize the store**
 
@@ -323,11 +322,11 @@ In `src/lib/theme/store.ts`, change `loadTheme` to accept any stored string (val
 
 - [ ] **Step 4: Apply the theme as CSS variables in App.svelte**
 
-In `src/App.svelte`, track the stored preference (`theme: ThemeId | 'system'` = `'system'` default) and derive the resolved preset. An `$effect` reads the resolved preset and writes each `vars` entry to `document.documentElement.style` (so a custom theme's vars override the static `:root`/`[data-theme]` rules), and still sets `document.documentElement.dataset.theme` to the resolved light/dark base (so existing `:global(html[data-theme='dark'])` overrides keep working for the two builtins). On mount, listen to `matchMedia('(prefers-color-scheme: dark)')` `change` events so `system` follows live. Load the saved preference once (replace the current loadTheme effect). Call `setMonacoTheme(resolved.id)` in an effect on resolved change.
+In `src/App.svelte`, track the stored preference (`theme: ThemeId | 'system'` = `'system'` default). Track the resolved BASE as `$state` (a `'light' | 'dark'` string) so the UI reacts: derive it as `theme === 'system' ? systemBase : theme` where `systemBase` is a `$state` initialized from `systemTheme()`. An `$effect` on the resolved base: (a) writes each `vars` entry of `resolveTheme(resolvedBase)` to `document.documentElement.style` (so a custom theme's vars would override the static rules), (b) sets `document.documentElement.dataset.theme` to the resolved base (so existing `:global(html[data-theme='dark'])` overrides keep working). On mount, add a `matchMedia('(prefers-color-scheme: dark)')` `change` listener (in an `$effect` with cleanup) that updates `systemBase` so `system` follows the OS live; replace the current `matchMedia` default-initialization and the old loadTheme effect with: load the saved preference once, defaulting to `'system'`. Pass the resolved base down as the `theme` prop to `SplitView` (it feeds `renderMarkdown`, the editor theme via its existing `setEditorTheme` effect, and the mermaid theme), `Toolbar`, and `MenuBar`. The `MenuBar` `theme` prop now carries the PREFERENCE (so its View-menu light/dark/system radios check correctly) and `onTheme` sets the preference. Add a third View-menu theme item, "Theme: system" (icon `panel` or reuse `moon`/`sun` — pick one and note it), checked when the preference is `'system'`, alongside the existing "Theme: light"/"Theme: dark" items (update `MenuBar.svelte`'s `theme` prop type to `EditorTheme | 'system'` and add the item; keep the existing two items' `onTheme('light')`/`onTheme('dark')` behavior).
 
 - [ ] **Step 5: Generalize monaco theme + shiki mapping**
 
-`monacoSetup.ts`: `EditorTheme = 'light' | 'dark' | string`. `setMonacoTheme(id)`: if id is `'light'` → `setTheme('vs')`, `'dark'` → `setTheme('vs-dark')`, else build a minimal custom Monaco theme object from the preset's vars (foreground/background from the preset) via `monaco.editor.defineTheme(id, {...})` then `setTheme(id)`. Keep `createEditor(container, theme)` working by mapping its `theme` arg through `setMonacoTheme` before creation. `shiki.ts`/`pipeline.ts`: keep `ShikiTheme` as `'github-light' | 'github-dark'` but derive it from the resolved base (light→github-light, dark→github-dark) rather than a hard binary — a custom theme maps to dark if its background is dark, else light. (Full shiki-from-custom-theme is explicitly out of scope; note it.)
+`monacoSetup.ts`: `EditorTheme = 'light' | 'dark' | string`. Generalize the EXISTING `setEditorTheme(theme)` in place (no new function, no `defineTheme` in this task): `'light'` → `setTheme('vs')`, `'dark'` → `setTheme('vs-dark')`, any other id → fall back to `'vs-dark'` (closest builtin for a dark-leaning custom theme). Keep `createEditor(container, theme)` working by routing its `theme` arg through the same mapping. Update the one non-test caller (`src/lib/ui/SplitView.svelte` line 148 effect) and the `tabs.test.ts` mock if the type change requires it (it is a `vi.fn()`, so likely no change needed). `shiki.ts`/`pipeline.ts`: unchanged (see Interfaces). The App passes the resolved base id everywhere it previously passed the binary theme.
 
 - [ ] **Step 6: Run check, test, build**
 
@@ -337,13 +336,15 @@ Expected: check 0/0, themes test green (existing counts + new), build ok.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add src/lib/theme/themes.ts src/lib/theme/themes.test.ts src/lib/theme/store.ts src/lib/editor/monacoSetup.ts src/lib/preview/shiki.ts src/lib/preview/pipeline.ts src/app.css src/App.svelte
+git add src/lib/theme/themes.ts src/lib/theme/themes.test.ts src/lib/theme/store.ts src/lib/editor/monacoSetup.ts src/App.svelte src/lib/ui/MenuBar.svelte
 git commit -m "feat: add a theme system with named themes and follow-system
 
 Themes are named presets expressed as CSS custom-property maps, applied
 to the document root; the Monaco theme is derived from the same preset so
 editor and preview stay in sync. Adds a follow-system option that tracks
-the OS color scheme live. Light and dark remain the default presets."
+the OS color scheme live (with a View-menu Theme: system item). Light and
+dark remain the default presets; a custom preset's shiki/Monaco token
+themes are a later increment."
 ```
 
 **human-verify:** toggle light/dark (menu or toolbar) and confirm chrome, preview, and the Monaco editor all switch; set follow-system and confirm it matches the OS and updates on OS change; the editor's token colors remain correct in both.
