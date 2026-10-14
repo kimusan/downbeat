@@ -96,7 +96,7 @@
     {
       label: 'View',
       items: [
-        ...modes.map((m) => ({ label: m[0].toUpperCase() + m.slice(1), checked: activeView === m, action: () => onView(m) }) as Item),
+        ...modes.map((m) => ({ label: m[0].toUpperCase() + m.slice(1), checked: activeView === m, disabled: !hasTab, action: () => onView(m) }) as Item),
         { sep: true },
         { icon: 'panel', label: 'Table of contents', checked: showToc, action: onToggleToc },
         { icon: 'list-tree', label: 'Zen mode', hint: 'Esc', checked: zen, action: onZen },
@@ -134,12 +134,12 @@
   }
 
   $effect(() => {
+    if (openMenu === null) return;
     function onDocClick(e: MouseEvent) {
-      if (!openMenu) return;
       if (container && !container.contains(e.target as Node)) closeMenu();
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && openMenu) {
+      if (e.key === 'Escape') {
         e.stopPropagation(); // don't also trigger window-level Escape (zen exit)
         closeMenu();
       }
@@ -151,6 +151,26 @@
       document.removeEventListener('keydown', onKey);
     };
   });
+
+  // Arrow-key navigation inside an open menu: move focus to the next/previous
+  // enabled item, wrapping around at the ends. Native `disabled` buttons are
+  // not focusable, so the :not(:disabled) query skips them.
+  function onMenuKeydown(e: KeyboardEvent, menuEl: HTMLDivElement) {
+    const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
+    if (!keys.includes(e.key)) return;
+    const items = [...menuEl.querySelectorAll<HTMLButtonElement>('button.menu-item:not(:disabled)')];
+    if (items.length === 0) return;
+    const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+    let next: number;
+    if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = items.length - 1;
+    else if (idx === -1) next = e.key === 'ArrowDown' ? 0 : items.length - 1;
+    else next = e.key === 'ArrowDown'
+      ? (idx + 1) % items.length
+      : (idx - 1 + items.length) % items.length;
+    e.preventDefault();
+    items[next].focus();
+  }
 </script>
 
 <div class="menubar" bind:this={container}>
@@ -166,7 +186,7 @@
         {menu.label}<span class="chev">{@html icon('chevron-down')}</span>
       </button>
       {#if openMenu === menu.label}
-        <div class="menu" role="menu">
+        <div class="menu" role="menu" tabindex="-1" onkeydown={(e) => onMenuKeydown(e, e.currentTarget as HTMLDivElement)}>
           {#each menu.items as item}
             {#if item.sep}
               <div class="sep"></div>
@@ -234,7 +254,7 @@
     color: inherit;
   }
   .menu-item:hover:not(:disabled) { background: var(--border, #d0d7de); }
-  .menu-item:disabled { opacity: 0.45; cursor: default; }
+  .menu-item:global(:disabled) { opacity: 0.45; cursor: default; }
   .g { display: inline-flex; flex-shrink: 0; opacity: 0.85; }
   .chk { display: inline-flex; width: 16px; flex-shrink: 0; }
   .chk:not(.show) { display: none; }
