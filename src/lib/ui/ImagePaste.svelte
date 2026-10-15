@@ -2,6 +2,7 @@
   import { Range } from 'monaco-editor';
   import type { TabModel } from '../tabs/TabModel.svelte';
   import { writeImage } from '../doc';
+  import { htmlToMarkdown } from '../preview/htmlToMarkdown';
 
   let { model } = $props<{ model: TabModel | null }>();
 
@@ -33,6 +34,18 @@
         return;
       }
     }
+    // Rich text: web/Word/Excel paste carries text/html with markup; convert
+    // it to markdown instead of letting Monaco paste the plain-text fallback.
+    const html = e.clipboardData?.getData('text/html');
+    if (html && /<[a-z]/i.test(html)) {
+      e.preventDefault();
+      const pos = m.editor.getPosition();
+      if (!pos) return;
+      m.editor!.executeEdits('paste-rich', [
+        { range: new Range(pos.lineNumber, 1, pos.lineNumber, 1), text: htmlToMarkdown(html) },
+      ]);
+    }
+    // No image and no rich markup: let Monaco's native plain-text paste run.
   }
 
   $effect(() => {
