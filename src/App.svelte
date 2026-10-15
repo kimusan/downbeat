@@ -15,8 +15,14 @@
   import { invoke } from '@tauri-apps/api/core';
   import { openWindowWithFiles } from './lib/tabs/windows';
   import { countWords, readingTime } from './lib/ui/stats';
-  import { loadTheme, saveTheme, loadZoom, saveZoom } from './lib/theme/store';
+  import {
+    DEFAULT_SETTINGS,
+    loadSettings,
+    saveSettings,
+    type AppSettings,
+  } from './lib/theme/settings';
   import { resolveTheme, systemTheme, type ThemeId } from './lib/theme/themes';
+  import Settings from './lib/ui/Settings.svelte';
   import { resolveTargetPath } from './lib/preview/paths';
   import { renderMarkdown } from './lib/preview/pipeline';
 
@@ -34,6 +40,8 @@
   let zen = $state(false);
   let contentZoom = $state(1);
   let showToc = $state(false);
+  let settings = $state<AppSettings>(DEFAULT_SETTINGS);
+  let showSettings = $state(false);
   function toggleZen() { zen = !zen; }
 
   const active = $derived(store.active);
@@ -75,18 +83,16 @@
     document.documentElement.dataset.zen = zen ? 'true' : 'false';
   });
 
-  // One-time load: the saved preference (if any) wins over the 'system' default.
+  // One-time load: the persisted settings object is the source of truth; seed
+  // the live theme/zoom state from it so there is a single place to edit them.
   $effect(() => {
     let active = true;
-    void loadTheme().then((saved) => {
-      if (active && saved) theme = saved as 'light' | 'dark' | 'system';
+    void loadSettings().then((s) => {
+      if (!active) return;
+      settings = s;
+      theme = s.theme as 'light' | 'dark' | 'system';
+      contentZoom = s.zoom;
     });
-    return () => { active = false; };
-  });
-
-  $effect(() => {
-    let active = true;
-    void loadZoom().then((z) => { if (active && z) contentZoom = z; });
     return () => { active = false; };
   });
 
@@ -99,15 +105,20 @@
   const BASE_FONT_SIZE = 14;
   const BASE_LINE_HEIGHT = 22;
 
+  function updateSettings(patch: Partial<AppSettings>) {
+    settings = { ...settings, ...patch };
+    void saveSettings(settings);
+  }
+
   function setZoom(z: number) {
     contentZoom = Math.min(1.6, Math.max(0.8, Math.round(z * 10) / 10));
-    void saveZoom(contentZoom);
+    updateSettings({ zoom: contentZoom });
   }
 
   // Sets the theme PREFERENCE (the menu radios and toolbar toggle both feed it).
   function setThemePref(t: ThemeId | 'system') {
     theme = t as 'light' | 'dark' | 'system';
-    void saveTheme(t);
+    updateSettings({ theme: t });
   }
 
   $effect(() => {
@@ -118,6 +129,28 @@
       fontSize: Math.round(BASE_FONT_SIZE * contentZoom * 10) / 10,
       lineHeight: Math.round(BASE_LINE_HEIGHT * contentZoom * 10) / 10,
     });
+  });
+
+  // Word wrap: same reactive pattern as the zoom effect above, so a newly
+  // adopted editor (tab switch, open) picks up the current setting.
+  $effect(() => {
+    void settings.wordWrap;
+    const ed = store.active?.editor;
+    if (!ed) return;
+    ed.updateOptions({ wordWrap: settings.wordWrap ? 'on' : 'off' });
+  });
+
+  // Autosave: best-effort. While enabled, a dirty active tab with a path is
+  // saved every 20s. The interval only restarts when the autosave flag flips
+  // (the effect re-runs); the tick reads live tab state.
+  $effect(() => {
+    void settings.autosave;
+    if (!settings.autosave) return;
+    const t = setInterval(() => {
+      const tab = store.active;
+      if (tab?.dirty && tab.path) void doSave();
+    }, 20000);
+    return () => clearInterval(t);
   });
 
   // One-time load: pull recent files from the session store so the home view can list them.
@@ -407,7 +440,7 @@
   onToggleToc={() => (showToc = !showToc)}
   onZen={toggleZen}
   onTheme={setThemePref}
-  onSettings={() => {}}
+  onSettings={() => (showSettings = true)}
 />
 <Toolbar
   {path}
@@ -436,9 +469,20 @@
     <div class="empty">Loading...</div>
   {/if}
 {:else}
-  <SplitView model={store.active!} theme={resolvedBase} contentZoom={contentZoom} onZoomBy={(d) => setZoom(contentZoom + d)} showToc={showToc} onTocSelect={() => {}} onOpenTarget={openTarget} resolveEmbed={resolveEmbed} />
+  <SplitView model={store.active!} theme={resolvedBase} contentZoom={contentZoom} customCss={settings.customCss} onZoomBy={(d) => setZoom(contentZoom + d)} showToc={showToc} onTocSelect={() => {}} onOpenTarget={openTarget} resolveEmbed={resolveEmbed} />
   <ImagePaste model={store.active} />
 {/if}
+<Settings
+  open={showSettings}
+  {settings}
+  onUpdate={(s) => {
+    settings = s;
+    void saveSettings(s);
+    if (s.theme !== undefined) theme = s.theme as 'light' | 'dark' | 'system';
+    if (s.zoom !== undefined) contentZoom = s.zoom;
+  }}
+  onClose={() => (showSettings = false)}
+/>
 <StatusBar
   line={cursor.line}
   col={cursor.col}

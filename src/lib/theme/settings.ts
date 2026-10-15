@@ -1,0 +1,68 @@
+import { load as loadStore } from '@tauri-apps/plugin-store';
+import { PRESETS, type ThemeId } from './themes';
+
+export interface AppSettings {
+  vim: boolean;
+  wordWrap: boolean;
+  autosave: boolean;
+  customCss: string;
+  theme: ThemeId | 'system';
+  zoom: number;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  vim: false,
+  wordWrap: true,
+  autosave: true,
+  customCss: '',
+  theme: 'system',
+  zoom: 1,
+};
+
+function asBoolean(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
+function asTheme(value: unknown): ThemeId | 'system' {
+  if (typeof value !== 'string') return 'system';
+  return value === 'system' || PRESETS.some((p) => p.id === value) ? value : 'system';
+}
+
+function asZoom(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 1;
+  return Math.min(1.6, Math.max(0.8, value));
+}
+
+// Pure: merge a partial (of any shape, e.g. straight from disk) over defaults,
+// type-checking each key so a hand-edited store can never yield bad values.
+export function normalizeSettings(raw: unknown): AppSettings {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return {
+    vim: asBoolean(r.vim, DEFAULT_SETTINGS.vim),
+    wordWrap: asBoolean(r.wordWrap, DEFAULT_SETTINGS.wordWrap),
+    autosave: asBoolean(r.autosave, DEFAULT_SETTINGS.autosave),
+    customCss: typeof r.customCss === 'string' ? r.customCss : DEFAULT_SETTINGS.customCss,
+    theme: asTheme(r.theme),
+    zoom: asZoom(r.zoom),
+  };
+}
+
+const STORE_NAME = 'settings';
+const KEY = 'settings';
+
+let storePromise: ReturnType<typeof loadStore> | null = null;
+
+function store() {
+  if (!storePromise) storePromise = loadStore(`${STORE_NAME}.json`, { autoSave: true });
+  return storePromise;
+}
+
+export async function loadSettings(): Promise<AppSettings> {
+  const s = await store();
+  return normalizeSettings(await s.get<unknown>(KEY));
+}
+
+export async function saveSettings(settings: AppSettings): Promise<void> {
+  const s = await store();
+  await s.set(KEY, settings);
+}

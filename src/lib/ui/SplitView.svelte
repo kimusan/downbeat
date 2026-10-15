@@ -13,6 +13,7 @@
     model,
     theme,
     contentZoom,
+    customCss,
     onZoomBy,
     showToc,
     onTocSelect,
@@ -22,6 +23,7 @@
     model: TabModel;
     theme: EditorTheme;
     contentZoom: number;
+    customCss: string;
     onZoomBy: (delta: number) => void;
     showToc: boolean;
     onTocSelect: (line: number) => void;
@@ -146,6 +148,25 @@
   });
 
   $effect(() => { void theme; setEditorTheme(theme); });
+
+  // User CSS: a single element in the document head so the preview (and page)
+  // pick up the custom rules. Created on first use, removed when the CSS is cleared.
+  $effect(() => {
+    void customCss;
+    const el = document.getElementById('db-custom-css');
+    if (!customCss) {
+      el?.remove();
+      return;
+    }
+    if (el) {
+      el.textContent = customCss;
+      return;
+    }
+    const style = document.createElement('style');
+    style.id = 'db-custom-css';
+    style.textContent = customCss;
+    document.head.appendChild(style);
+  });
 
   // --- scroll sync ---
   // A transient guard suppresses the scroll event our own programmatic scroll
