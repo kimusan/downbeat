@@ -23,6 +23,8 @@
   } from './lib/theme/settings';
   import { resolveTheme, systemTheme, type ThemeId } from './lib/theme/themes';
   import Settings from './lib/ui/Settings.svelte';
+  import QuickOpen from './lib/ui/QuickOpen.svelte';
+  import CommandPalette from './lib/ui/CommandPalette.svelte';
   import { resolveTargetPath } from './lib/preview/paths';
   import { setVimEnabled } from './lib/editor/monacoSetup';
   import { surroundSelection, toggleLinePrefix, insertTable } from './lib/editor/actions';
@@ -46,6 +48,8 @@
   let showToc = $state(false);
   let settings = $state<AppSettings>(DEFAULT_SETTINGS);
   let showSettings = $state(false);
+  let showQuickOpen = $state(false);
+  let showPalette = $state(false);
   function toggleZen() { zen = !zen; }
 
   const active = $derived(store.active);
@@ -59,6 +63,50 @@
 
   // The resolved base: an explicit preference wins; otherwise follow the OS.
   const resolvedBase = $derived(theme === 'system' ? systemBase : theme);
+
+  // Quick open: the session's recent files as picker items (id=path,
+  // label=filename, hint=full path). Empty until the session has loaded.
+  const quickOpenItems = $derived(
+    (session?.recent ?? []).map((r) => ({
+      id: r.path,
+      label: r.path.split(/[\\/]/).pop() ?? r.path,
+      hint: r.path,
+    })),
+  );
+
+  // Palette: a flat list of app commands. Save/Save As and the view switches
+  // are only meaningful with an open tab, so guard on store.active; the
+  // handlers no-op when there is nothing to act on anyway.
+  const paletteCommands = $derived(
+    (() => {
+      const cmds: { id: string; label: string; run: () => void }[] = [
+        { id: 'new', label: 'New file', run: () => store.newUntitled() },
+        { id: 'open', label: 'Open file…', run: () => void doOpen() },
+      ];
+      if (store.active) {
+        cmds.push(
+          { id: 'save', label: 'Save', run: () => void doSave() },
+          { id: 'save-as', label: 'Save as…', run: () => void doSaveAs() },
+          { id: 'view-split', label: 'View: Split', run: () => setView('split') },
+          { id: 'view-editor', label: 'View: Editor', run: () => setView('editor') },
+          { id: 'view-preview', label: 'View: Preview', run: () => setView('preview') },
+          { id: 'export-html', label: 'Export as HTML…', run: () => void exportHtml() },
+          { id: 'export-pdf', label: 'Print / Save as PDF…', run: exportPdf },
+        );
+      }
+      cmds.push(
+        { id: 'theme', label: 'Toggle theme', run: () => setThemePref(resolvedBase === 'light' ? 'dark' : 'light') },
+        { id: 'toc', label: 'Toggle table of contents', run: () => (showToc = !showToc) },
+        { id: 'zen', label: 'Toggle zen mode', run: toggleZen },
+        { id: 'settings', label: 'Settings', run: () => (showSettings = true) },
+      );
+      return cmds;
+    })(),
+  );
+
+  function setView(v: 'split' | 'editor' | 'preview') {
+    if (store.active) { store.active.view = v; scheduleSessionSave(); }
+  }
 
   // Apply the active preset's CSS vars to the document root (overriding the
   // static :root/[data-theme] rules) and keep dataset.theme in sync so the
@@ -458,6 +506,8 @@
       else if (e.key === '-') { e.preventDefault(); setZoom(contentZoom - 0.1); }
       else if (e.key === '0') { e.preventDefault(); setZoom(1); }
       else if (e.shiftKey && (e.key === 'e' || e.key === 'E')) { e.preventDefault(); exportHtml(); }
+      else if (e.shiftKey && (e.key === 'p' || e.key === 'P')) { e.preventDefault(); showPalette = true; }
+      else if (!e.shiftKey && e.key === 'p') { e.preventDefault(); showQuickOpen = true; }
     }
   }
   window.addEventListener('keydown', onKeyDown);
@@ -535,6 +585,17 @@
     if (s.zoom !== undefined) contentZoom = s.zoom;
   }}
   onClose={() => (showSettings = false)}
+/>
+<QuickOpen
+  open={showQuickOpen}
+  items={quickOpenItems}
+  onSelect={(item) => { showQuickOpen = false; void openPath(item.id); }}
+  onClose={() => (showQuickOpen = false)}
+/>
+<CommandPalette
+  open={showPalette}
+  commands={paletteCommands}
+  onClose={() => (showPalette = false)}
 />
 <StatusBar
   line={cursor.line}
