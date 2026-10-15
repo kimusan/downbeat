@@ -1,5 +1,6 @@
 import * as monaco from 'monaco-editor';
 import { language as baseMarkdown } from 'monaco-editor/languages/definitions/markdown/markdown';
+import { initVimMode, type VimAdapterInstance } from 'monaco-vim';
 import { EditorWorker } from '../../workers/monaco';
 
 export type EditorTheme = 'light' | 'dark' | string;
@@ -58,6 +59,26 @@ function monacoTheme(theme: EditorTheme): string {
 
 export function setEditorTheme(theme: EditorTheme): void {
   monaco.editor.setTheme(monacoTheme(theme));
+}
+
+const vimBindings = new WeakMap<
+  monaco.editor.IStandaloneCodeEditor,
+  VimAdapterInstance
+>();
+
+// Idempotent: create the binding once when enabled, dispose it when disabled.
+// A disposed editor falls out of the WeakMap on its own.
+export function setVimEnabled(
+  editor: monaco.editor.IStandaloneCodeEditor,
+  enabled: boolean,
+): void {
+  const binding = vimBindings.get(editor);
+  if (enabled) {
+    if (!binding) vimBindings.set(editor, initVimMode(editor));
+  } else if (binding) {
+    binding.dispose();
+    vimBindings.delete(editor);
+  }
 }
 
 export function createEditor(

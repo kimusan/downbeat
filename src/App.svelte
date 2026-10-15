@@ -24,6 +24,7 @@
   import { resolveTheme, systemTheme, type ThemeId } from './lib/theme/themes';
   import Settings from './lib/ui/Settings.svelte';
   import { resolveTargetPath } from './lib/preview/paths';
+  import { setVimEnabled } from './lib/editor/monacoSetup';
   import { renderMarkdown } from './lib/preview/pipeline';
   import { toStandaloneHtml } from './lib/export/exportHtml';
   import { printToPdf } from './lib/export/print';
@@ -140,6 +141,16 @@
     const ed = store.active?.editor;
     if (!ed) return;
     ed.updateOptions({ wordWrap: settings.wordWrap ? 'on' : 'off' });
+  });
+
+  // Vim mode: same reactive pattern, so a newly adopted editor (tab switch,
+  // open) picks up the current setting, and toggling the setting applies or
+  // disposes the binding on the active editor.
+  $effect(() => {
+    void settings.vim;
+    const ed = store.active?.editor;
+    if (!ed) return;
+    setVimEnabled(ed, settings.vim);
   });
 
   // Autosave: best-effort. While enabled, a dirty active tab with a path is
