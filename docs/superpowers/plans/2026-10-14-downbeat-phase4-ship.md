@@ -490,7 +490,8 @@ Ctrl+Shift+E."
 
 **Files:**
 - Modify: `src/lib/editor/monacoSetup.ts`
-- Modify: `package.json` (add `monaco-vim`)
+- Modify: `src/App.svelte` (the $effect that applies vim to the active editor)
+- Modify: `package.json` + `package-lock.json` (add `monaco-vim`)
 
 **Interfaces:**
 - Consumes: the active Monaco editor and the `settings.vim` flag.
@@ -512,7 +513,7 @@ Expected: check 0/0 (add a tiny ambient declaration in `src/types/` only if mona
 - [ ] **Step 4: Commit**
 
 ```bash
-git add src/lib/editor/monacoSetup.ts package.json package-lock.json
+git add src/lib/editor/monacoSetup.ts src/App.svelte package.json package-lock.json
 git commit -m "feat: add toggleable Vim mode via monaco-vim
 
 When the vim setting is on, the active editor gets a monaco-vim binding;
