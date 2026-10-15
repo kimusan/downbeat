@@ -25,6 +25,8 @@
   import Settings from './lib/ui/Settings.svelte';
   import { resolveTargetPath } from './lib/preview/paths';
   import { renderMarkdown } from './lib/preview/pipeline';
+  import { toStandaloneHtml } from './lib/export/exportHtml';
+  import { printToPdf } from './lib/export/print';
 
   const params = new URLSearchParams(location.search);
   const myLabel = params.get('win') ?? 'main';
@@ -384,6 +386,27 @@
     } catch (e) { error = String(e); }
   }
 
+  async function exportHtml() {
+    const tab = store.active;
+    if (!tab) return;
+    error = '';
+    try {
+      const html = await toStandaloneHtml(tab.content, resolvedBase, settings.customCss);
+      const baseName = tab.path?.split(/[\\/]/).pop()?.replace(/\.[^.]*$/, '') ?? 'document';
+      const picked = await pickSavePath(`${baseName}.html`);
+      if (picked) await writeFile(picked, html);
+    } catch (e) { error = String(e); }
+  }
+
+  function exportPdf() {
+    const tab = store.active;
+    if (!tab) return;
+    const prev = document.title;
+    document.title = tab.path ?? 'Document';
+    printToPdf();
+    document.title = prev;
+  }
+
   async function closeTab(tab: TabModel) { if (tab.dirty) { const ok = await ask('Discard unsaved changes in ' + (tab.path ?? 'Untitled') + '?', { kind: 'warning', okLabel: 'Discard' }); if (!ok) return; } if (tab.path) void unwatch(tab.path); await store.close(tab); scheduleSessionSave(); }
 
   async function onNewWindow() {
@@ -412,6 +435,7 @@
       else if (e.key === '+' || e.key === '=') { e.preventDefault(); setZoom(contentZoom + 0.1); }
       else if (e.key === '-') { e.preventDefault(); setZoom(contentZoom - 0.1); }
       else if (e.key === '0') { e.preventDefault(); setZoom(1); }
+      else if (e.shiftKey && (e.key === 'e' || e.key === 'E')) { e.preventDefault(); exportHtml(); }
     }
   }
   window.addEventListener('keydown', onKeyDown);
@@ -431,8 +455,8 @@
   onSave={doSave}
   onSaveAs={doSaveAs}
   onNewWindow={onNewWindow}
-  onExportHtml={() => {}}
-  onExportPdf={() => {}}
+  onExportHtml={exportHtml}
+  onExportPdf={exportPdf}
   onZoomIn={() => setZoom(contentZoom + 0.1)}
   onZoomOut={() => setZoom(contentZoom - 0.1)}
   onResetZoom={() => setZoom(1)}
