@@ -426,7 +426,7 @@ close and focus on open."
 - Create: `src/lib/export/exportHtml.test.ts`
 - Create: `src/lib/export/print.ts`
 - Modify: `src/App.svelte`
-- Modify: `src/lib/ui/MenuBar.svelte` (replace the export no-ops)
+- (NO changes to `src/lib/ui/MenuBar.svelte` — it already declares the `onExportHtml`/`onExportPdf` props and renders both File-menu items with `disabled: !hasTab` (MenuBar.svelte:83-84); App.svelte just passes `() => {}` no-ops in today, which this task replaces with real handlers. App already passes `hasTab` to MenuBar (App.svelte:423).)
 
 **Interfaces:**
 - `exportHtml.ts`: `export async function toStandaloneHtml(text: string, theme: 'light' | 'dark', customCss?: string): Promise<string>` — returns a full `<!doctype html><html>...` document. The `<head>` inlines the app CSS (the theme variable definitions), the preview CSS, the KaTeX CSS, base reset styles, and (optionally) the user's custom CSS; the `<body>` is the output of `renderMarkdown(text, { theme })`. Because shiki emits inline styles and Mermaid renders to inline SVG, the document is self-contained/offline. (The app CSS is required, not optional: `preview.css` reads `--callout-*` with no fallback and `--border`/`--muted`, all defined only in `app.css`; without them callouts render colorless and dark exports show light chrome.)
@@ -460,9 +460,9 @@ Create `src/lib/export/exportHtml.ts`. Build the document: doctype + `<html lang
 
 Create `src/lib/export/print.ts`: `export function printToPdf(): void` using `getCurrentWindow().print()` from `@tauri-apps/api/window`. (A dedicated print stylesheet for bookmarks/spacing is a nice-to-have; note it.)
 
-- [ ] **Step 4: Wire the handlers in App.svelte + MenuBar**
+- [ ] **Step 4: Wire the handlers in App.svelte**
 
-In `src/App.svelte`: `async function exportHtml()` — if no active tab, return; `const html = await toStandaloneHtml(tab.content, resolvedBase, settings.customCss)`; `const picked = await pickSavePath(tab.path ? name + '.html' : 'document.html')`; if picked, `writeFile(picked, html)`. `async function exportPdf()` — `document.title = tab.path ?? 'Document'; printToPdf();` then restore the title. Pass these to the MenuBar's `onExportHtml`/`onExportPdf` (replacing the Task 4 no-ops) and enable those items when `hasTab`. Add keyboard shortcut `Ctrl+Shift+E` → `exportHtml()` in `onKeyDown`.
+In `src/App.svelte`: `async function exportHtml()` — if no active tab, return; `const html = await toStandaloneHtml(tab.content, resolvedBase, settings.customCss)`; derive a default picker name from the tab path (base name with its extension, + `.html`; e.g. `doc.md` → `doc.html`, untitled → `document.html`) the same way `doSaveAs` reads `tab.path`; `const picked = await pickSavePath(defaultName)`; if picked, `writeFile(picked, html)`. `async function exportPdf()` — `document.title = tab.path ?? 'Document'; printToPdf();` then restore the title. Pass `exportHtml`/`exportPdf` to the MenuBar's `onExportHtml`/`onExportPdf` props (replacing the `() => {}` no-ops at App.svelte:434-435); the MenuBar items and their `disabled: !hasTab` already exist, so no MenuBar change. Add keyboard shortcut `Ctrl+Shift+E` → `exportHtml()` in `onKeyDown` (guard on `e.shiftKey`, preventDefault).
 
 - [ ] **Step 5: Run check, test, build**
 
@@ -472,7 +472,7 @@ Expected: check 0/0, export test green, build ok.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/lib/export/exportHtml.ts src/lib/export/exportHtml.test.ts src/lib/export/print.ts src/App.svelte src/lib/ui/MenuBar.svelte
+git add src/lib/export/exportHtml.ts src/lib/export/exportHtml.test.ts src/lib/export/print.ts src/App.svelte
 git commit -m "feat: export the active document to standalone HTML and PDF
 
 Export renders the document through the existing pipeline and wraps it in
