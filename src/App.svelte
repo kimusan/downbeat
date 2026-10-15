@@ -25,6 +25,7 @@
   import Settings from './lib/ui/Settings.svelte';
   import { resolveTargetPath } from './lib/preview/paths';
   import { setVimEnabled } from './lib/editor/monacoSetup';
+  import { surroundSelection, toggleLinePrefix, insertTable } from './lib/editor/actions';
   import { renderMarkdown } from './lib/preview/pipeline';
   import { toStandaloneHtml } from './lib/export/exportHtml';
   import { printToPdf } from './lib/export/print';
@@ -420,6 +421,16 @@
 
   async function closeTab(tab: TabModel) { if (tab.dirty) { const ok = await ask('Discard unsaved changes in ' + (tab.path ?? 'Untitled') + '?', { kind: 'warning', okLabel: 'Discard' }); if (!ok) return; } if (tab.path) void unwatch(tab.path); await store.close(tab); scheduleSessionSave(); }
 
+  // Formatting toolbar actions, applied to the active editor's selection or line.
+  function activeEditor() { return store.active?.editor ?? null; }
+  function onBold() { const ed = activeEditor(); if (ed) surroundSelection(ed, '**', '**'); }
+  function onItalic() { const ed = activeEditor(); if (ed) surroundSelection(ed, '*', '*'); }
+  function onCode() { const ed = activeEditor(); if (ed) surroundSelection(ed, '`', '`'); }
+  function onLink() { const ed = activeEditor(); if (ed) surroundSelection(ed, '[', '()]'); }
+  function onHeading() { const ed = activeEditor(); if (ed) toggleLinePrefix(ed, '# '); }
+  function onList() { const ed = activeEditor(); if (ed) toggleLinePrefix(ed, '- '); }
+  function onTable() { const ed = activeEditor(); if (ed) insertTable(ed); }
+
   async function onNewWindow() {
     const tab = store.active;
     if (!tab || !tab.path) return;
@@ -493,6 +504,13 @@
   onZen={toggleZen}
   showToc={showToc}
   onToggleToc={() => (showToc = !showToc)}
+  {onBold}
+  {onItalic}
+  {onHeading}
+  {onLink}
+  {onList}
+  {onCode}
+  {onTable}
 />
 {#if store.tabs.length > 0}
   <TabBar tabs={store.tabs} active={store.active} onActivate={(t) => { store.setActive(t); scheduleSessionSave(); }} onClose={closeTab} />

@@ -19,6 +19,13 @@
     onZen,
     showToc,
     onToggleToc,
+    onBold,
+    onItalic,
+    onHeading,
+    onLink,
+    onList,
+    onCode,
+    onTable,
   } = $props<{
     path: string | null;
     dirty: boolean;
@@ -35,6 +42,13 @@
     onZen: () => void;
     showToc: boolean;
     onToggleToc: () => void;
+    onBold: () => void;
+    onItalic: () => void;
+    onHeading: () => void;
+    onLink: () => void;
+    onList: () => void;
+    onCode: () => void;
+    onTable: () => void;
   }>();
 
   const modes: ViewMode[] = ['editor', 'split', 'preview'];
@@ -57,6 +71,18 @@
   <button class="iconbtn" onclick={onZoomIn} title="Zoom in" disabled={zoomPct >= 160}>{@html icon('zoom-in')}</button>
   <button class="iconbtn" class:active={zen} onclick={onZen} title="Zen mode (Esc to exit)">{@html icon('list-tree')}</button>
   <button class="iconbtn" class:active={showToc} onclick={onToggleToc} title="Table of contents">{@html icon('panel')}</button>
+  {#if hasTab}
+    <span class="format-sep"></span>
+    <div class="format" role="group" aria-label="Formatting">
+      <button class="iconbtn" onclick={onBold} title="Bold">{@html icon('bold')}</button>
+      <button class="iconbtn" onclick={onItalic} title="Italic">{@html icon('italic')}</button>
+      <button class="iconbtn" onclick={onHeading} title="Heading">{@html icon('heading')}</button>
+      <button class="iconbtn" onclick={onLink} title="Link">{@html icon('link')}</button>
+      <button class="iconbtn" onclick={onList} title="List">{@html icon('list')}</button>
+      <button class="iconbtn" onclick={onCode} title="Code">{@html icon('code')}</button>
+      <button class="iconbtn" onclick={onTable} title="Table">{@html icon('table')}</button>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -76,4 +102,6 @@
   button { cursor: pointer; padding: 4px 10px; }
   button.active { background: var(--border, #d0d7de); }
   button:disabled { opacity: 0.5; cursor: default; }
+  .format { display: flex; gap: 2px; }
+  .format-sep { width: 1px; height: 18px; background: var(--border, #d0d7de); }
 </style>
