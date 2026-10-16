@@ -9,6 +9,9 @@ const BLOCK_ELEMENTS = new Set([
   'tfoot', 'tr', 'div', 'section', 'article', 'header', 'footer', 'main', 'aside',
 ]);
 const INLINE_CODE_TAGS = new Set(['code', 'tt']);
+// Elements that must never contribute pasted text (scripts, styles, page
+// chrome). head/html are parser-flattened in practice but listed for safety.
+const SKIP_TAGS = new Set(['script', 'style', 'noscript', 'template', 'head', 'html']);
 
 function inlineCodeContent(el: Element): string {
   let out = '';
@@ -23,6 +26,7 @@ function renderInline(node: ElementContent): string {
   if (node.type === 'text') return node.value;
   if (node.type !== 'element') return '';
   const { tagName, properties, children } = node;
+  if (SKIP_TAGS.has(tagName)) return '';
   const kids = () => children.map(renderInline).join('');
   if (tagName === 'strong' || tagName === 'b') return `**${kids()}**`;
   if (tagName === 'em' || tagName === 'i') return `*${kids()}*`;

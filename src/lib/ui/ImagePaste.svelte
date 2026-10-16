@@ -8,12 +8,13 @@
 
   function handlePaste(e: ClipboardEvent) {
     const m = model;
-    if (!m || !m.path || !m.editor) return;
+    if (!m || !m.editor) return;
     const items = e.clipboardData?.items;
     if (!items) return;
     for (const item of items) {
       if (item.type.startsWith('image/')) {
         e.preventDefault();
+        if (!m.path) return;
         const file = item.getAsFile();
         if (!file) return;
         void (async () => {

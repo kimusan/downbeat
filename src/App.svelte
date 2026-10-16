@@ -452,7 +452,7 @@
     error = '';
     try {
       const html = await toStandaloneHtml(tab.content, resolvedBase, settings.customCss);
-      const baseName = tab.path?.split(/[\\/]/).pop()?.replace(/\.[^.]*$/, '') ?? 'document';
+      const baseName = (tab.path?.split(/[\\/]/).pop()?.replace(/\.[^.]*$/, '') || 'document');
       const picked = await pickSavePath(`${baseName}.html`);
       if (picked) await writeFile(picked, html);
     } catch (e) { error = String(e); }
