@@ -10,8 +10,9 @@ const BLOCK_ELEMENTS = new Set([
 ]);
 const INLINE_CODE_TAGS = new Set(['code', 'tt']);
 // Elements that must never contribute pasted text (scripts, styles, page
-// chrome). head/html are parser-flattened in practice but listed for safety.
-const SKIP_TAGS = new Set(['script', 'style', 'noscript', 'template', 'head', 'html']);
+// chrome). parse5 hoists head children (title, style) to the fragment root,
+// so they must be skipped explicitly.
+const SKIP_TAGS = new Set(['script', 'style', 'noscript', 'template', 'title', 'head', 'html']);
 
 function inlineCodeContent(el: Element): string {
   let out = '';
