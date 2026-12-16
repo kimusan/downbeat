@@ -1,5 +1,5 @@
 import { test, expect, vi } from 'vitest';
-import { pruneRecent, sessionDefaults, addRecent, loadSession, mutateSession, type RecentEntry } from './session';
+import { pruneRecent, sessionDefaults, addRecent, removeRecent, loadSession, mutateSession, type RecentEntry } from './session';
 
 const { backing } = vi.hoisted(() => ({ backing: new Map<string, unknown>() }));
 
@@ -42,6 +42,18 @@ test('addRecent moves an existing path to the front and dedupes', () => {
   const out = addRecent(s, 'b.md', 5);
   expect(out.recent).toEqual([{ path: 'b.md', mtime: 5 }, { path: 'a.md', mtime: 1 }]);
   expect(out.recent.length).toBe(2);
+});
+
+test('removeRecent drops only the matching path and keeps order', () => {
+  const s = sessionDefaults();
+  const withEntries = { ...s, recent: [
+    { path: '/a.md', mtime: 3 },
+    { path: '/b.md', mtime: 2 },
+    { path: '/c.md', mtime: 1 },
+  ] };
+  const next = removeRecent(withEntries, '/b.md');
+  expect(next.recent.map((r) => r.path)).toEqual(['/a.md', '/c.md']);
+  expect(removeRecent(withEntries, '/zz.md').recent).toHaveLength(3);
 });
 
 test('mutateSession serializes overlapping writes so neither field is lost', async () => {

@@ -48,6 +48,10 @@ export function addRecent(session: Session, path: string, mtime = Date.now()): S
   return { ...session, recent: pruneRecent([{ path, mtime }, ...rest]) };
 }
 
+export function removeRecent(session: Session, path: string): Session {
+  return { ...session, recent: session.recent.filter((e) => e.path !== path) };
+}
+
 export async function loadSession(): Promise<Session> {
   const s = await store();
   const data = (await s.get<Session | null>('session')) ?? sessionDefaults();
