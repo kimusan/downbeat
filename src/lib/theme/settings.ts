@@ -8,6 +8,7 @@ export interface AppSettings {
   customCss: string;
   theme: ThemeId | 'system';
   zoom: number;
+  systemTitleBar: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -17,6 +18,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   customCss: '',
   theme: 'system',
   zoom: 1,
+  systemTitleBar: false,
 };
 
 function asBoolean(value: unknown, fallback: boolean): boolean {
@@ -44,6 +46,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
     customCss: typeof r.customCss === 'string' ? r.customCss : DEFAULT_SETTINGS.customCss,
     theme: asTheme(r.theme),
     zoom: asZoom(r.zoom),
+    systemTitleBar: asBoolean(r.systemTitleBar, DEFAULT_SETTINGS.systemTitleBar),
   };
 }
 
