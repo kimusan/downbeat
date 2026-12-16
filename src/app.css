@@ -1,19 +1,26 @@
 :root {
   --border: #d0d7de;
-  --toolbar-bg: #f6f8fa;
-  --status-bg: #f6f8fa;
+  --toolbar-bg: #FDFDFD;
+  --status-bg: #FDFDFD;
   --muted: #656d76;
+  --tab-active-bg: #dee1e6;
+  --accent: #0969da;
+  --hover-wash: rgba(51,54,56,0.05);
   color-scheme: light;
 }
 html[data-theme='dark'] {
   --border: #30363d;
-  --toolbar-bg: #161b22;
-  --status-bg: #161b22;
+  --toolbar-bg: #181818;
+  --status-bg: #181818;
   --muted: #8b949e;
+  --tab-active-bg: #2d2e30;
+  --accent: #4390fc;
+  --hover-wash: rgba(255,255,255,0.05);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+body { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif; }
 /* #app must be a flex column that fills the viewport; its children (toolbar,
    split panes, status bar) lay out inside it. Without this, the panes size to
    their content, the page cannot scroll, and Monaco gets a bogus viewport. */
