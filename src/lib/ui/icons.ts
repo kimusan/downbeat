@@ -3,7 +3,7 @@ export type IconName = 'file-plus' | 'folder' | 'save' | 'save-all' | 'export' |
   | 'close' | 'chevron-down' | 'bold' | 'italic' | 'heading' | 'link' | 'table'
   | 'code' | 'list' | 'check' | 'info'
   | 'kebab' | 'plus' | 'minimize' | 'maximize' | 'restore' | 'logo'
-  | 'pencil' | 'split' | 'eye';
+  | 'pencil' | 'split' | 'eye' | 'home';
 
 const PATHS: Record<IconName, string> = {
   'file-plus': '<path d="M4 2h5l4 4v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/><path d="M9 2v4h4"/><path d="M8 8v4M6 10h4"/>',
@@ -38,7 +38,8 @@ const PATHS: Record<IconName, string> = {
   'logo': '<rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M4 11V5l2.5 3.5L9 5v6"/><path d="M11 5v6"/>',
   'pencil': '<path d="M11.3 2.7a1.6 1.6 0 0 1 2 2L6 12l-3 .7.7-3z"/>',
   'split': '<path d="M2.5 3.5h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z"/><path d="M8 3.5v9"/>',
-  'eye': '<path d="M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.6"/>'
+  'eye': '<path d="M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.6"/>',
+  'home': '<path d="M2.5 7 8 3l5.5 4"/><path d="M4 6.8V12a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V6.8"/>'
 };
 
 export function icon(name: IconName): string {

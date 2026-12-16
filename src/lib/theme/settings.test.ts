@@ -16,6 +16,14 @@ test('default settings have systemTitleBar false', () => {
   expect(DEFAULT_SETTINGS.systemTitleBar).toBe(false);
 });
 
+test('dark theme is the default', () => {
+  expect(DEFAULT_SETTINGS.theme).toBe('dark');
+  expect(normalizeSettings({}).theme).toBe('dark');
+  expect(normalizeSettings({ theme: 'bogus' }).theme).toBe('dark');
+  expect(normalizeSettings({ theme: 'system' }).theme).toBe('system');
+  expect(normalizeSettings({ theme: 'light' }).theme).toBe('light');
+});
+
 test('normalizeSettings keeps boolean systemTitleBar and defaults missing to false', () => {
   expect(normalizeSettings({ systemTitleBar: true }).systemTitleBar).toBe(true);
   expect(normalizeSettings({}).systemTitleBar).toBe(false);

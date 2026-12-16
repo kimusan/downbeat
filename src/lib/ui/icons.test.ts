@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import { icon, type IconName } from './icons';
 
-const names: IconName[] = ['file-plus','folder','save','save-all','export','print','zoom-in','zoom-out','search','moon','sun','list-tree','panel','close','chevron-down','bold','italic','heading','link','table','code','list','check','info','kebab','plus','minimize','maximize','restore','logo','pencil','split','eye'];
+const names: IconName[] = ['file-plus','folder','save','save-all','export','print','zoom-in','zoom-out','search','moon','sun','list-tree','panel','close','chevron-down','bold','italic','heading','link','table','code','list','check','info','kebab','plus','minimize','maximize','restore','logo','pencil','split','eye','home'];
 
 test('every icon name renders a closed, sized svg using currentColor', () => {
   for (const n of names) {

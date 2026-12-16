@@ -33,6 +33,7 @@
     onToggleToc,
     zen,
     onZen,
+    onHome,
     zoomPct,
     onZoomIn,
     onZoomOut,
@@ -65,6 +66,7 @@
     onToggleToc: () => void;
     zen: boolean;
     onZen: () => void;
+    onHome: () => void;
     zoomPct: number;
     onZoomIn: () => void;
     onZoomOut: () => void;
@@ -244,6 +246,7 @@
     <TabStrip {tabs} {active} {onActivate} {onClose} onNew={onNewTab} draggable={!systemTitleBar} />
   </div>
   <div class="cluster">
+    <button class="iconbtn" onclick={onHome} title="Home">{@html icon('home')}</button>
     <button class="iconbtn" onclick={() => onTheme(theme === 'dark' ? 'light' : 'dark')} title="Toggle theme">
       {@html icon(theme === 'dark' ? 'sun' : 'moon')}
     </button>

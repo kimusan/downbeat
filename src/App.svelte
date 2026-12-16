@@ -7,6 +7,7 @@
   import HomeView from './lib/ui/HomeView.svelte';
   import StatusBar from './lib/ui/StatusBar.svelte';
   import TitleBar from './lib/ui/TitleBar.svelte';
+  import AboutDialog from './lib/ui/AboutDialog.svelte';
   import ImagePaste from './lib/ui/ImagePaste.svelte';
   import { ask } from '@tauri-apps/plugin-dialog';
   import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -47,6 +48,7 @@
   let showToc = $state(false);
   let settings = $state<AppSettings>(DEFAULT_SETTINGS);
   let showSettings = $state(false);
+  let showAbout = $state(false);
   let showQuickOpen = $state(false);
   let showPalette = $state(false);
   function toggleZen() { zen = !zen; }
@@ -172,7 +174,25 @@
   });
 
   function onAbout() {
-    void ask('Downbeat\nA local-first markdown editor.', { title: 'About Downbeat', kind: 'info' });
+    showAbout = true;
+  }
+
+  // Close every tab to reveal the home view. One confirm for the whole batch,
+  // so N dirty tabs do not mean N dialogs.
+  async function goHome() {
+    if (store.tabs.length === 0) return;
+    if (store.tabs.some((t) => t.dirty)) {
+      const ok = await ask('Close all tabs? Unsaved changes will be lost.', {
+        kind: 'warning',
+        okLabel: 'Discard',
+      });
+      if (!ok) return;
+    }
+    for (const t of [...store.tabs]) {
+      if (t.path) void unwatch(t.path);
+      await store.close(t);
+    }
+    scheduleSessionSave();
   }
 
   // Base editor font size + line height (mirrors EDITOR_OPTIONS in monacoSetup.ts).
@@ -567,6 +587,7 @@
   onToggleToc={() => (showToc = !showToc)}
   {zen}
   onZen={toggleZen}
+  onHome={() => void goHome()}
   zoomPct={Math.round(contentZoom * 100)}
   onZoomIn={() => setZoom(contentZoom + 0.1)}
   onZoomOut={() => setZoom(contentZoom - 0.1)}
@@ -603,6 +624,11 @@
     if (titleBarChanged) setSystemTitleBar(s.systemTitleBar);
   }}
   onClose={() => (showSettings = false)}
+/>
+<AboutDialog
+  open={showAbout}
+  version={__APP_VERSION__}
+  onClose={() => (showAbout = false)}
 />
 <QuickOpen
   open={showQuickOpen}

@@ -16,7 +16,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   wordWrap: true,
   autosave: true,
   customCss: '',
-  theme: 'system',
+  theme: 'dark',
   zoom: 1,
   systemTitleBar: false,
 };
@@ -26,8 +26,8 @@ function asBoolean(value: unknown, fallback: boolean): boolean {
 }
 
 function asTheme(value: unknown): ThemeId | 'system' {
-  if (typeof value !== 'string') return 'system';
-  return value === 'system' || PRESETS.some((p) => p.id === value) ? value : 'system';
+  if (typeof value !== 'string') return DEFAULT_SETTINGS.theme;
+  return value === 'system' || PRESETS.some((p) => p.id === value) ? value : DEFAULT_SETTINGS.theme;
 }
 
 function asZoom(value: unknown): number {
