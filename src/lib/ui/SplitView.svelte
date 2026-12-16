@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { renderMarkdown } from '../preview/pipeline';
   import { setEditorTheme, type EditorTheme } from '../editor/monacoSetup';
   import type { TabModel } from '../tabs/TabModel.svelte';
@@ -94,18 +95,30 @@
   // because the cleanup runs AFTER the `model` prop has been updated to the
   // new tab; using the prop directly there would dispose the NEW model and
   // leak the old Monaco editor.
+  //
+  // The adoption itself runs untracked: the effect writes m.editorEl and
+  // m.editor and (via ensureEditor) reads them back in the same run. Tracked,
+  // that is a write-then-read of its own dependency — every run looks stale,
+  // cleanup nulls the state, the body re-writes it, and the effect
+  // ping-pongs until Svelte's update-depth limit kills it (then repeats on
+  // the next external nudge). Untracked, the only real dependencies are
+  // `model` and the host element, which is the intended trigger set.
   $effect(() => {
     const m = model;
     const el = editorEl;
     if (!el) return;
-    m.editorEl = el;
-    m.ensureEditor();
-    const editor = m.editor;
-    const scrollSub = editor?.onDidScrollChange(onEditorScroll);
+    let scrollSub: { dispose(): void } | undefined;
+    untrack(() => {
+      m.editorEl = el;
+      m.ensureEditor();
+      scrollSub = m.editor?.onDidScrollChange(onEditorScroll);
+    });
     return () => {
       scrollSub?.dispose();
-      m.editorEl = null;
-      m.detach();
+      untrack(() => {
+        m.editorEl = null;
+        m.detach();
+      });
     };
   });
 
