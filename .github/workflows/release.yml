@@ -56,3 +56,18 @@ jobs:
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+
+      # Portable Windows build: the raw release binary already embeds the whole
+      # frontend, so it runs with no install wherever WebView2 exists (it ships
+      # with Windows 10/11). Settings still live in %APPDATA%\dev.downbeat.
+      - name: Upload portable exe
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $exe = "src-tauri/target/release/app.exe"
+          if (-not (Test-Path $exe)) { throw "portable exe not found: $exe" }
+          $zip = "Downbeat_${{ github.ref_name }}_x64_portable.zip"
+          Compress-Archive -Path $exe -DestinationPath $zip
+          gh release upload "${{ github.ref_name }}" $zip --clobber
