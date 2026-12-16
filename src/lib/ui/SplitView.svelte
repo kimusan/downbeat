@@ -7,6 +7,7 @@
   import { Range } from 'monaco-editor';
   import Lightbox from './Lightbox.svelte';
   import Toc from './Toc.svelte';
+  import EditorToolbar from './EditorToolbar.svelte';
   import { foldRanges, isHiddenLine, type FoldHeading } from './fold';
 
   let {
@@ -19,6 +20,13 @@
     onTocSelect,
     onOpenTarget,
     resolveEmbed,
+    onBold = () => {},
+    onItalic = () => {},
+    onHeading = () => {},
+    onLink = () => {},
+    onList = () => {},
+    onCode = () => {},
+    onTable = () => {},
   } = $props<{
     model: TabModel;
     theme: EditorTheme;
@@ -29,6 +37,13 @@
     onTocSelect: (line: number) => void;
     onOpenTarget: (target: string) => void;
     resolveEmbed: (target: string) => Promise<string | null>;
+    onBold?: () => void;
+    onItalic?: () => void;
+    onHeading?: () => void;
+    onLink?: () => void;
+    onList?: () => void;
+    onCode?: () => void;
+    onTable?: () => void;
   }>();
 
   let editorEl = $state<HTMLDivElement | null>(null);
@@ -317,12 +332,16 @@
      all of that state. -->
 <div class="container">
   <div
-    bind:this={editorEl}
-    class="pane editor-pane"
+    class="editor-col"
     class:hidden={!editorVisible}
     class:split-edge={editorVisible && previewVisible}
     style={previewVisible && editorVisible ? `flex: 0 0 ${model.ratio * 100}%` : undefined}
-  ></div>
+  >
+    {#if editorVisible}
+      <EditorToolbar {onBold} {onItalic} {onHeading} {onLink} {onList} {onCode} {onTable} />
+    {/if}
+    <div bind:this={editorEl} class="pane editor-pane"></div>
+  </div>
   <div
     bind:this={previewEl}
     class="pane preview"
@@ -347,8 +366,9 @@
   }
   .pane { min-width: 0; min-height: 0; }
   .hidden { display: none; }
+  .editor-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1; }
+  .editor-col.split-edge { border-right: 1px solid var(--border, #d0d7de); }
   .editor-pane { flex: 1; }
-  .editor-pane.split-edge { border-right: 1px solid var(--border, #d0d7de); }
   /* position: relative makes this pane the offsetParent of the stamped
      blocks, so their offsetTop is measured against the scroll pane and lines
      up with previewEl.scrollTop (required by the scroll sync). */
