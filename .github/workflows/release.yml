@@ -68,6 +68,9 @@ jobs:
         run: |
           $exe = "src-tauri/target/release/app.exe"
           if (-not (Test-Path $exe)) { throw "portable exe not found: $exe" }
+          $portable = "Downbeat_${{ github.ref_name }}_x64_portable.exe"
+          Copy-Item $exe $portable
           $zip = "Downbeat_${{ github.ref_name }}_x64_portable.zip"
-          Compress-Archive -Path $exe -DestinationPath $zip
+          Compress-Archive -Path $portable -DestinationPath $zip
+          Remove-Item $portable
           gh release upload "${{ github.ref_name }}" $zip --clobber
