@@ -380,6 +380,10 @@
   .pane { min-width: 0; min-height: 0; }
   .hidden { display: none; }
   .editor-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1; }
+  /* .editor-col sets display:flex after .hidden with equal specificity, so
+     the hidden state needs the higher-specificity pair to actually hide the
+     editor column in preview mode. */
+  .editor-col.hidden { display: none; }
   .editor-col.split-edge { border-right: 1px solid var(--border, #d0d7de); }
   .editor-pane { flex: 1; }
   /* position: relative makes this pane the offsetParent of the stamped
