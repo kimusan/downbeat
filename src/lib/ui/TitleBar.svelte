@@ -73,7 +73,11 @@
     onSystemTitleBar: (v: boolean) => void;
   }>();
 
-  const modes: ViewMode[] = ['editor', 'split', 'preview'];
+  const modes: { id: ViewMode; label: string; icon: 'pencil' | 'split' | 'eye' }[] = [
+    { id: 'editor', label: 'Editor', icon: 'pencil' },
+    { id: 'split', label: 'Split', icon: 'split' },
+    { id: 'preview', label: 'Preview', icon: 'eye' },
+  ];
   const themePrefs: { id: ThemePref; label: string }[] = [
     { id: 'light', label: 'Light' },
     { id: 'dark', label: 'Dark' },
@@ -279,7 +283,12 @@
     </div>
     <div class="modes" role="group" aria-label="View mode" class:disabled={!hasTab}>
       {#each modes as m}
-        <button class:active={activeView === m} onclick={() => onView(m)}>{m}</button>
+        <button
+          class:active={activeView === m.id}
+          onclick={() => onView(m.id)}
+          title={m.label}
+          aria-label={m.label}
+        >{@html icon(m.icon)}</button>
       {/each}
     </div>
   </div>
@@ -366,9 +375,11 @@
     overflow: hidden; margin-left: 4px;
   }
   .modes button {
+    display: flex; align-items: center; justify-content: center;
     border: none; background: transparent; padding: 0 10px; height: 24px; min-width: 26px;
     cursor: pointer; font-size: 12px; color: inherit;
   }
+  .modes button :global(svg) { width: 14px; height: 14px; }
   .modes button.active { background: var(--tab-active-bg, #dee1e6); }
   .modes.disabled { opacity: 0.5; pointer-events: none; }
   .winctl { display: flex; align-self: stretch; }
