@@ -3,6 +3,9 @@ import type * as monaco from 'monaco-editor';
 import type { ViewMode } from '../ui/types';
 
 export class TabModel {
+  // Stable identity for DOM lookups (tab strip scroll-into-view).
+  private static nextId = 0;
+  readonly id = String(++TabModel.nextId);
   path = $state<string | null>(null);
   content = $state('');
   savedContent = $state('');
