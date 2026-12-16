@@ -7,11 +7,13 @@
     onOpen,
     onPick,
     onNew,
+    onRemove = () => {},
   } = $props<{
     recent: RecentEntry[];
     onOpen: (path: string) => void;
     onPick: () => void;
     onNew: () => void;
+    onRemove?: (path: string) => void;
   }>();
 
   function name(p: string): string {
@@ -21,28 +23,38 @@
 
 <div class="home">
   <div class="page">
-    <h1>Welcome to Downbeat</h1>
-    <p class="subtitle">Open a file or start a new one.</p>
-    <div class="actions">
-      <button class="primary" onclick={onPick}>{@html icon('folder')}Open file</button>
-      <button onclick={onNew}>{@html icon('file-plus')}New file</button>
+    <p class="welcome">Welcome to Downbeat</p>
+    <div class="actions-row">
+      <button class="primary" onclick={onPick}>{@html icon('folder')}Open File</button>
+      <button class="secondary" onclick={onNew}>{@html icon('file-plus')}New File</button>
     </div>
     {#if recent.length > 0}
-      <h2>Recent files</h2>
-      <ul class="recent">
-        {#each recent as r (r.path)}
-          <li>
-            <button class="row" onclick={() => onOpen(r.path)} title={r.path}>
-              <span class="icon">{@html icon('folder')}</span>
+      <section class="recent-section">
+        <h3>Recent files</h3>
+        <div class="grid">
+          {#each recent as r (r.path)}
+            <button class="card" onclick={() => onOpen(r.path)} title={r.path}>
+              <span class="file-icon">{@html icon('file-plus')}</span>
               <span class="text">
                 <span class="name">{name(r.path)}</span>
-                <span class="path">{r.path}</span>
+                <span class="path" dir="rtl">{r.path}</span>
               </span>
+              <span
+                class="remove"
+                role="button"
+                tabindex="-1"
+                aria-label={`Remove ${name(r.path)} from recent files`}
+                onclick={(e) => { e.stopPropagation(); onRemove(r.path); }}
+                onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onRemove(r.path); } }}
+              >{@html icon('close')}</span>
             </button>
-          </li>
-        {/each}
-      </ul>
+          {/each}
+        </div>
+      </section>
+    {:else}
+      <p class="empty">No recent files yet</p>
     {/if}
+    <p class="version">v{__APP_VERSION__}</p>
   </div>
 </div>
 
@@ -53,41 +65,68 @@
   }
   .page {
     display: flex; flex-direction: column; align-items: center;
-    width: 100%; max-width: 640px; gap: 16px;
+    width: 100%; max-width: 800px;
+    animation: slideUp 200ms ease-out;
   }
-  h1 { font-size: 28px; margin: 0; font-weight: 600; }
-  .subtitle { margin: 0; font-size: 14px; color: var(--muted, #656d76); }
-  .actions { display: flex; gap: 8px; }
-  .actions button {
-    cursor: pointer; padding: 6px 14px; border: 1px solid var(--border, #d0d7de);
-    border-radius: 6px; background: transparent; font-size: 13px;
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .welcome { margin: 0; font-size: 16px; }
+  .actions-row { display: flex; gap: 12px; margin-top: 20px; }
+  .actions-row button {
     display: flex; align-items: center; gap: 8px;
+    padding: 8px 20px; border-radius: 6px;
+    font-size: 14px; font-weight: 500; cursor: pointer;
   }
-  .actions button.primary { background: var(--border, #d0d7de); }
-  h2 {
-    font-size: 12px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
-    color: var(--muted, #656d76); align-self: flex-start; margin: 12px 0 0;
+  .actions-row button :global(svg) { width: 16px; height: 16px; }
+  .primary {
+    border: none; background: var(--accent, #0969da); color: #ffffff;
   }
-  .recent {
-    display: flex; flex-direction: column; width: min(560px, 100%);
-    border: 1px solid var(--border, #d0d7de); border-radius: 8px; overflow: hidden;
-    list-style: none; margin: 0; padding: 0;
+  .secondary {
+    border: 1px solid var(--border, #d0d7de);
+    background: var(--hover-wash, rgba(51,54,56,0.05)); color: inherit;
   }
-  .recent li { display: flex; }
-  .recent button {
-    display: flex; align-items: center; gap: 10px;
-    width: 100%; padding: 8px 12px; cursor: pointer; text-align: left;
-    border: none; border-bottom: 1px solid var(--border, #d0d7de);
-    border-radius: 0; background: transparent; font-size: 13px;
+  .recent-section { margin-top: 60px; width: 100%; display: flex; flex-direction: column; align-items: center; }
+  .recent-section h3 { font-size: 14px; font-weight: 600; margin: 0 0 16px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 220px));
+    gap: 12px; justify-content: center; width: 100%;
   }
-  .recent li:last-child button { border-bottom: none; }
-  .recent button:hover { background: rgba(127, 127, 127, 0.08); }
-  .icon { flex-shrink: 0; display: flex; align-items: center; }
-  .text {
-    display: flex; flex-direction: column; gap: 2px; min-width: 0;
-    overflow: hidden; flex: 1;
+  .card {
+    position: relative;
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 16px; text-align: left;
+    background: var(--hover-wash, rgba(51,54,56,0.05));
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 8px; cursor: pointer;
+    color: inherit; font: inherit;
+    transition: border-color 150ms, box-shadow 150ms, transform 100ms;
   }
-  .name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .path { font-size: 11px; color: var(--muted, #656d76); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  :global(html[data-theme='dark']) .recent button:hover { background: rgba(139, 148, 158, 0.1); }
+  .card:hover {
+    border-color: var(--accent, #0969da);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+  }
+  .card:active { transform: scale(0.98); }
+  .file-icon { display: flex; flex-shrink: 0; opacity: 0.6; }
+  .file-icon :global(svg) { width: 24px; height: 24px; }
+  .text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden; }
+  .name { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .path {
+    font-size: 11px; opacity: 0.5;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    direction: rtl; text-align: left;
+  }
+  .remove {
+    position: absolute; top: 6px; right: 6px;
+    display: flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; border-radius: 4px;
+    opacity: 0; cursor: pointer; color: var(--muted, #656d76);
+  }
+  .remove :global(svg) { width: 10px; height: 10px; }
+  .card:hover .remove { opacity: 0.8; }
+  .remove:hover { opacity: 1; background: var(--hover-wash, rgba(51,54,56,0.05)); }
+  .empty { margin-top: 60px; font-size: 14px; opacity: 0.5; }
+  .version { position: fixed; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 10px; opacity: 0.25; margin: 0; pointer-events: none; }
 </style>
