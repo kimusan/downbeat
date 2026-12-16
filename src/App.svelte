@@ -156,9 +156,10 @@
   });
 
   // Toggle the escape hatch: persist, apply here, and tell other windows.
+  // Broadcast runs regardless of apply outcome so siblings never desync.
   function setSystemTitleBar(v: boolean) {
     updateSettings({ systemTitleBar: v });
-    void applyTitleBarMode(v).then(() => broadcastTitleBarMode(v));
+    void applyTitleBarMode(v).finally(() => broadcastTitleBarMode(v));
   }
 
   // Live cross-window sync: apply what another window broadcast, no re-emit.
@@ -594,10 +595,12 @@
   open={showSettings}
   {settings}
   onUpdate={(s) => {
+    const titleBarChanged = s.systemTitleBar !== settings.systemTitleBar;
     settings = s;
     void saveSettings(s);
     if (s.theme !== undefined) theme = s.theme as 'light' | 'dark' | 'system';
     if (s.zoom !== undefined) contentZoom = s.zoom;
+    if (titleBarChanged) setSystemTitleBar(s.systemTitleBar);
   }}
   onClose={() => (showSettings = false)}
 />

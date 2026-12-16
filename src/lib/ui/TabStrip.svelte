@@ -8,12 +8,14 @@
     onActivate,
     onClose,
     onNew,
+    draggable = true,
   } = $props<{
     tabs: TabModel[];
     active: TabModel | null;
     onActivate: (tab: TabModel) => void;
     onClose: (tab: TabModel) => void;
     onNew: () => void;
+    draggable?: boolean;
   }>();
 
   let strip = $state<HTMLDivElement | null>(null);
@@ -72,7 +74,6 @@
       {/if}
       <button
         class="close"
-        class:over-dirty={tab.dirty}
         aria-label={`Close ${name(tab)}`}
         onclick={(e) => { e.stopPropagation(); onClose(tab); }}
       >{@html icon('close')}</button>
@@ -80,7 +81,7 @@
   {/each}
   <button class="newtab" onclick={onNew} aria-label="New tab" title="New tab">{@html icon('plus')}</button>
 </div>
-<div class="drag-fill" data-tauri-drag-region></div>
+<div class="drag-fill" data-tauri-drag-region={draggable ? '' : undefined}></div>
 
 <style>
   .tabstrip {

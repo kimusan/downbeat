@@ -181,9 +181,11 @@
 
   // Maximize state: refresh on window focus so external un/maximize stays in sync.
   $effect(() => {
+    let active = true;
     void getCurrentWindow().onFocusChanged(async () => {
       try { maximized = await getCurrentWindow().isMaximized(); } catch {}
-    });
+    }).then((u) => { if (!active) u(); });
+    return () => { active = false; };
   });
 
   async function toggleMaximize() {
@@ -192,8 +194,10 @@
   }
 
   // Double-click on the row background or a drag region toggles maximize —
-  // never when the target is a tab, button, or other control.
+  // never when the target is a tab, button, or other control. Inactive in
+  // systemTitleBar mode, where the native title bar owns these gestures.
   function onRowDblClick(e: MouseEvent) {
+    if (systemTitleBar) return;
     const t = e.target as HTMLElement;
     if (t === e.currentTarget || t.hasAttribute('data-tauri-drag-region')) {
       void toggleMaximize();
@@ -201,7 +205,7 @@
   }
 </script>
 
-<div class="titlebar" bind:this={container} role="presentation" data-tauri-drag-region ondblclick={onRowDblClick}>
+<div class="titlebar" bind:this={container} role="presentation" data-tauri-drag-region={systemTitleBar ? undefined : ''} ondblclick={onRowDblClick}>
   <div class="left">
     <button
       class="logo-btn"
@@ -233,7 +237,7 @@
         {/each}
       </div>
     {/if}
-    <TabStrip {tabs} {active} {onActivate} {onClose} onNew={onNewTab} />
+    <TabStrip {tabs} {active} {onActivate} {onClose} onNew={onNewTab} draggable={!systemTitleBar} />
   </div>
   <div class="cluster">
     <button class="iconbtn" onclick={() => onTheme(theme === 'dark' ? 'light' : 'dark')} title="Toggle theme">

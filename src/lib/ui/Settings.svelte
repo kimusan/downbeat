@@ -120,6 +120,14 @@
           />
           <span>Autosave</span>
         </label>
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={settings.systemTitleBar}
+            onchange={(e) => onUpdate({ ...settings, systemTitleBar: e.currentTarget.checked })}
+          />
+          <span>Use system title bar</span>
+        </label>
       </section>
 
       <section aria-label="Preview">

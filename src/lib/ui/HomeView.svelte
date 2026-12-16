@@ -33,21 +33,20 @@
         <h3>Recent files</h3>
         <div class="grid">
           {#each recent as r (r.path)}
-            <button class="card" onclick={() => onOpen(r.path)} title={r.path}>
-              <span class="file-icon">{@html icon('file-plus')}</span>
-              <span class="text">
-                <span class="name">{name(r.path)}</span>
-                <span class="path" dir="rtl">{r.path}</span>
-              </span>
-              <span
+            <div class="card-wrap">
+              <button class="card" onclick={() => onOpen(r.path)} title={r.path}>
+                <span class="file-icon">{@html icon('file-plus')}</span>
+                <span class="text">
+                  <span class="name">{name(r.path)}</span>
+                  <span class="path" dir="rtl">{r.path}</span>
+                </span>
+              </button>
+              <button
                 class="remove"
-                role="button"
-                tabindex="-1"
                 aria-label={`Remove ${name(r.path)} from recent files`}
                 onclick={(e) => { e.stopPropagation(); onRemove(r.path); }}
-                onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onRemove(r.path); } }}
-              >{@html icon('close')}</span>
-            </button>
+              >{@html icon('close')}</button>
+            </div>
           {/each}
         </div>
       </section>
@@ -94,9 +93,11 @@
     grid-template-columns: repeat(auto-fit, minmax(220px, 220px));
     gap: 12px; justify-content: center; width: 100%;
   }
+  .card-wrap { position: relative; }
   .card {
     position: relative;
     display: flex; align-items: center; gap: 12px;
+    width: 100%;
     padding: 12px 16px; text-align: left;
     background: var(--hover-wash, rgba(51,54,56,0.05));
     border: 1px solid var(--border, #d0d7de);
@@ -121,11 +122,12 @@
   .remove {
     position: absolute; top: 6px; right: 6px;
     display: flex; align-items: center; justify-content: center;
-    width: 18px; height: 18px; border-radius: 4px;
+    width: 18px; height: 18px; padding: 0; border: none; border-radius: 4px;
+    background: transparent;
     opacity: 0; cursor: pointer; color: var(--muted, #656d76);
   }
   .remove :global(svg) { width: 10px; height: 10px; }
-  .card:hover .remove { opacity: 0.8; }
+  .card-wrap:hover .remove, .remove:focus-visible { opacity: 0.8; }
   .remove:hover { opacity: 1; background: var(--hover-wash, rgba(51,54,56,0.05)); }
   .empty { margin-top: 60px; font-size: 14px; opacity: 0.5; }
   .version { position: fixed; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 10px; opacity: 0.25; margin: 0; pointer-events: none; }
