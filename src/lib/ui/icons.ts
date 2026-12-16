@@ -1,7 +1,8 @@
 export type IconName = 'file-plus' | 'folder' | 'save' | 'save-all' | 'export' | 'print'
   | 'zoom-in' | 'zoom-out' | 'search' | 'moon' | 'sun' | 'list-tree' | 'panel'
   | 'close' | 'chevron-down' | 'bold' | 'italic' | 'heading' | 'link' | 'table'
-  | 'code' | 'list' | 'check' | 'info';
+  | 'code' | 'list' | 'check' | 'info'
+  | 'kebab' | 'plus' | 'minimize' | 'maximize' | 'restore' | 'logo';
 
 const PATHS: Record<IconName, string> = {
   'file-plus': '<path d="M4 2h5l4 4v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/><path d="M9 2v4h4"/><path d="M8 8v4M6 10h4"/>',
@@ -27,7 +28,13 @@ const PATHS: Record<IconName, string> = {
   'code': '<path d="M5.5 4.5 2.5 8l3 3.5"/><path d="M10.5 4.5 13.5 8l-3 3.5"/><path d="M9.7 3.5 6.3 12.5"/>',
   'list': '<path d="M6.5 4h7M6.5 8h7M6.5 12h7"/><path d="M3 4h.01M3 8h.01M3 12h.01"/>',
   'check': '<path d="M3 8.5 6.5 12 13 4.5"/>',
-  'info': '<circle cx="8" cy="8" r="6"/><path d="M8 7.5v4"/><path d="M8 5h.01"/>'
+  'info': '<circle cx="8" cy="8" r="6"/><path d="M8 7.5v4"/><path d="M8 5h.01"/>',
+  'kebab': '<circle cx="3" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="13" cy="8" r="1" fill="currentColor" stroke="none"/>',
+  'plus': '<path d="M8 3v10M3 8h10"/>',
+  'minimize': '<path d="M3 8h10"/>',
+  'maximize': '<path d="M4.5 3.5h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z"/>',
+  'restore': '<path d="M5.5 5.5h6a1 1 0 0 1 1 1v6"/><rect x="3.5" y="3.5" width="8" height="8" rx="1"/>',
+  'logo': '<rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M4 11V5l2.5 3.5L9 5v6"/><path d="M11 5v6"/>'
 };
 
 export function icon(name: IconName): string {
