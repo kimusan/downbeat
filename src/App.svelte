@@ -2,18 +2,17 @@
   import { readFile, writeFile, pickFileToOpen, pickSavePath } from './lib/doc';
   import { TabsStore } from './lib/tabs/TabsStore.svelte';
   import type { TabModel } from './lib/tabs/TabModel.svelte';
-  import { loadSession, addRecent, mutateSession, type Session } from './lib/tabs/session';
+  import { loadSession, addRecent, removeRecent, mutateSession, type Session } from './lib/tabs/session';
   import SplitView from './lib/ui/SplitView.svelte';
   import HomeView from './lib/ui/HomeView.svelte';
   import StatusBar from './lib/ui/StatusBar.svelte';
-  import TabBar from './lib/ui/TabBar.svelte';
-  import MenuBar from './lib/ui/MenuBar.svelte';
-  import Toolbar from './lib/ui/Toolbar.svelte';
+  import TitleBar from './lib/ui/TitleBar.svelte';
   import ImagePaste from './lib/ui/ImagePaste.svelte';
   import { ask } from '@tauri-apps/plugin-dialog';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { invoke } from '@tauri-apps/api/core';
   import { openWindowWithFiles } from './lib/tabs/windows';
+  import { applyTitleBarMode, broadcastTitleBarMode, onTitleBarModeChange } from './lib/window/mode';
   import { countWords, readingTime } from './lib/ui/stats';
   import {
     DEFAULT_SETTINGS,
@@ -137,16 +136,43 @@
 
   // One-time load: the persisted settings object is the source of truth; seed
   // the live theme/zoom state from it so there is a single place to edit them.
+  // The window is created hidden (tauri.conf.json visible:false) so the
+  // decoration mode can be resolved before anything is painted — no frameless
+  // flash for systemTitleBar users.
   $effect(() => {
     let active = true;
-    void loadSettings().then((s) => {
+    void loadSettings().then(async (s) => {
       if (!active) return;
       settings = s;
       theme = s.theme as 'light' | 'dark' | 'system';
       contentZoom = s.zoom;
+      try {
+        await applyTitleBarMode(s.systemTitleBar);
+      } finally {
+        void getCurrentWindow().show();
+      }
     });
     return () => { active = false; };
   });
+
+  // Toggle the escape hatch: persist, apply here, and tell other windows.
+  function setSystemTitleBar(v: boolean) {
+    updateSettings({ systemTitleBar: v });
+    void applyTitleBarMode(v).then(() => broadcastTitleBarMode(v));
+  }
+
+  // Live cross-window sync: apply what another window broadcast, no re-emit.
+  $effect(() => {
+    const unlisten = onTitleBarModeChange((v) => {
+      settings = { ...settings, systemTitleBar: v };
+      void applyTitleBarMode(v);
+    });
+    return () => { void unlisten.then((u) => u()); };
+  });
+
+  function onAbout() {
+    void ask('Downbeat\nA local-first markdown editor.', { title: 'About Downbeat', kind: 'info' });
+  }
 
   // Base editor font size + line height (mirrors EDITOR_OPTIONS in monacoSetup.ts).
   // Monaco 0.57 has no `zoom` option (only a global setZoomLevel with integer
@@ -488,7 +514,7 @@
       const ok = await ask('Open ' + tab.path + ' in a new window and discard its unsaved changes?', { kind: 'warning', okLabel: 'Discard & move' });
       if (!ok) return;
     }
-    await openWindowWithFiles([tab.path]);
+    await openWindowWithFiles([tab.path], { systemTitleBar: settings.systemTitleBar });
     await store.close(tab);
     scheduleSessionSave();
   }
@@ -514,14 +540,12 @@
 </script>
 
 {#if error}<div class="error-bar">{error}</div>{/if}
-<MenuBar
-  {dirty}
-  hasTab={store.tabs.length > 0}
-  {activeView}
-  {showToc}
-  {zen}
-  {theme}
-  zoomPct={Math.round(contentZoom * 100)}
+<TitleBar
+  tabs={store.tabs}
+  active={store.active}
+  onActivate={(t) => { store.setActive(t); scheduleSessionSave(); }}
+  onClose={closeTab}
+  onNewTab={() => store.newUntitled()}
   onNew={() => store.newUntitled()}
   onOpen={doOpen}
   onSave={doSave}
@@ -529,50 +553,41 @@
   onNewWindow={onNewWindow}
   onExportHtml={exportHtml}
   onExportPdf={exportPdf}
-  onZoomIn={() => setZoom(contentZoom + 0.1)}
-  onZoomOut={() => setZoom(contentZoom - 0.1)}
-  onResetZoom={() => setZoom(1)}
-  onView={(v) => { if (store.active) { store.active.view = v; scheduleSessionSave(); } }}
-  onToggleToc={() => (showToc = !showToc)}
-  onZen={toggleZen}
-  onTheme={setThemePref}
   onSettings={() => (showSettings = true)}
-/>
-<Toolbar
-  {path}
+  onAbout={onAbout}
   {dirty}
-  theme={resolvedBase}
-  activeView={activeView}
   hasTab={store.tabs.length > 0}
-  onTheme={setThemePref}
+  {activeView}
   onView={(v) => { if (store.active) { store.active.view = v; scheduleSessionSave(); } }}
+  theme={resolvedBase}
+  themePref={theme}
+  onTheme={setThemePref}
+  {showToc}
+  onToggleToc={() => (showToc = !showToc)}
+  {zen}
+  onZen={toggleZen}
+  zoomPct={Math.round(contentZoom * 100)}
   onZoomIn={() => setZoom(contentZoom + 0.1)}
   onZoomOut={() => setZoom(contentZoom - 0.1)}
   onResetZoom={() => setZoom(1)}
-  zoomPct={Math.round(contentZoom * 100)}
-  zen={zen}
-  onZen={toggleZen}
-  showToc={showToc}
-  onToggleToc={() => (showToc = !showToc)}
-  {onBold}
-  {onItalic}
-  {onHeading}
-  {onLink}
-  {onList}
-  {onCode}
-  {onTable}
+  systemTitleBar={settings.systemTitleBar}
+  onSystemTitleBar={setSystemTitleBar}
 />
-{#if store.tabs.length > 0}
-  <TabBar tabs={store.tabs} active={store.active} onActivate={(t) => { store.setActive(t); scheduleSessionSave(); }} onClose={closeTab} />
-{/if}
+{#if zen && !settings.systemTitleBar}<div class="zen-drag" data-tauri-drag-region></div>{/if}
 {#if store.tabs.length === 0}
   {#if session}
-    <HomeView recent={session.recent} onOpen={openPath} onPick={doOpen} onNew={() => store.newUntitled()} />
+    <HomeView
+      recent={session.recent}
+      onOpen={openPath}
+      onPick={doOpen}
+      onNew={() => store.newUntitled()}
+      onRemove={(p) => { void mutateSession((s) => removeRecent(s, p)).then((s) => (session = s)); }}
+    />
   {:else}
     <div class="empty">Loading...</div>
   {/if}
 {:else}
-  <SplitView model={store.active!} theme={resolvedBase} contentZoom={contentZoom} customCss={settings.customCss} onZoomBy={(d) => setZoom(contentZoom + d)} showToc={showToc} onTocSelect={() => {}} onOpenTarget={openTarget} resolveEmbed={resolveEmbed} />
+  <SplitView model={store.active!} theme={resolvedBase} contentZoom={contentZoom} customCss={settings.customCss} onZoomBy={(d) => setZoom(contentZoom + d)} showToc={showToc} onTocSelect={() => {}} onOpenTarget={openTarget} resolveEmbed={resolveEmbed} {onBold} {onItalic} {onHeading} {onLink} {onList} {onCode} {onTable} />
   <ImagePaste model={store.active} />
 {/if}
 <Settings
@@ -612,4 +627,9 @@
   :global(body) { overflow: hidden; }
   .error-bar { background: #f8514933; color: #da3633; padding: 6px 12px; font-size: 13px; }
   .empty { padding: 24px; color: var(--muted, #656d76); }
+  /* Zen mode hides all visible chrome; in frameless mode this invisible strip
+     stays so the window can still be dragged. */
+  .zen-drag {
+    position: fixed; top: 0; left: 0; right: 0; height: 6px; z-index: 60;
+  }
 </style>

@@ -43,6 +43,5 @@ html[data-theme='dark'] {
 }
 
 /* Zen mode hides all chrome except the content. */
-html[data-zen='true'] #app > :is(.toolbar, .error-bar, .menubar) { display: none; }
-html[data-zen='true'] .tabbar { display: none; }
+html[data-zen='true'] #app > :is(.titlebar, .error-bar) { display: none; }
 html[data-zen='true'] .status { display: none; }
