@@ -37,7 +37,12 @@
 
   const params = new URLSearchParams(location.search);
   const myLabel = params.get('win') ?? 'main';
-  const startupFiles = (params.get('files') ?? '').split(',').filter(Boolean);
+  // Secondary windows receive their files via the ?files= query (windows.ts).
+  // The main window instead asks the backend for command-line arguments
+  // (files opened via "Open with Downbeat"); argvChecked flips once that
+  // answer (or its failure) has arrived, so session restore never races it.
+  let startupFiles = $state<string[]>((params.get('files') ?? '').split(',').filter(Boolean));
+  let argvChecked = $state((params.get('files') ?? '').length > 0 || myLabel !== 'main');
   const isCoordinator = myLabel === 'main';
 
   const store = new TabsStore({ readFile });
@@ -290,12 +295,28 @@
     return () => { active = false; };
   });
 
+  // Main window: ask the backend once for files passed on the command line.
+  // Failure (e.g. plain browser dev) just proceeds with session restore.
+  $effect(() => {
+    if (argvChecked) return;
+    void invoke<string[]>('startup_files')
+      .then((files) => {
+        if (files.length > 0) startupFiles = files;
+      })
+      .catch(() => {})
+      .finally(() => {
+        argvChecked = true;
+      });
+  });
+
   // Restore on launch: new windows open their startup files; the coordinator
   // reopens its last tabs (or the most recent file) once the session loads.
+  // The main window waits for the startup_files answer before restoring, so
+  // an "Open with Downbeat" launch opens the file, not the last session.
   let restored = false;
   $effect(() => {
     void session;
-    if (restored || !session) return;
+    if (restored || !session || !argvChecked) return;
     if (startupFiles.length > 0) {
       // New window: open just the paths (default view/ratio).
       restored = true;

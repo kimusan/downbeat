@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, State};
+use std::sync::{Mutex, OnceLock};
+use tauri::{AppHandle, Emitter, State};
 use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
 
 // A watcher handle boxed so it can live in a type-erased registry keyed by id.
@@ -83,20 +83,21 @@ fn unwatch_file(state: State<WatcherState>, path: String) -> Result<(), String> 
     Ok(())
 }
 
-// Percent-encodes everything but unreserved characters, so arbitrary paths
-// (spaces, commas, non-ASCII) survive a trip through a URL query string.
-// The frontend reads them back with URLSearchParams, which decodes this.
-fn percent_encode(s: &str) -> String {
-    let mut out = String::new();
-    for &b in s.as_bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(b as char)
-            }
-            _ => out.push_str(&format!("%{b:02X}")),
-        }
+// Files passed on the command line (e.g. "Open with Downbeat" on Windows).
+// --no-default-features is filtered because tauri dev passes it on some
+// platforms and it is not a file.
+// The frontend fetches them via the startup_files command at boot instead of
+// the main window being re-navigated with a query: on Windows, navigating the
+// webview from setup() (before WebView2 finished its initial load) breaks the
+// page load entirely, and the window is never shown.
+static STARTUP_FILES: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+
+#[tauri::command]
+fn startup_files() -> Vec<String> {
+    match STARTUP_FILES.get() {
+        Some(files) => std::mem::take(&mut *files.lock().unwrap()),
+        None => Vec::new(),
     }
-    out
 }
 
 // Classifies how this copy is installed from its executable path, so the
@@ -125,9 +126,38 @@ fn install_kind() -> String {
         .unwrap_or_else(|_| "unknown".into())
 }
 
+// Files passed on the command line (e.g. "Open with Downbeat" on Windows).
+// --no-default-features is filtered because tauri dev passes it on some
+// platforms and it is not a file.
+fn collect_startup_files<I: Iterator<Item = String>>(args: I) -> Vec<String> {
+    args.filter(|a| a != "--no-default-features").collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::classify_exe;
+    use super::{classify_exe, collect_startup_files};
+
+    #[test]
+    fn startup_files_keep_paths_and_drop_dev_flags() {
+        let args = vec![
+            "target/debug/app".to_string(),
+            "--no-default-features".to_string(),
+            "C:\\Users\\kim\\Notes\\todo.md".to_string(),
+            "/home/kim/notes with spaces.md".to_string(),
+        ];
+        assert_eq!(
+            collect_startup_files(args.into_iter().skip(1)),
+            vec![
+                "C:\\Users\\kim\\Notes\\todo.md".to_string(),
+                "/home/kim/notes with spaces.md".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn startup_files_empty_without_arguments() {
+        assert_eq!(collect_startup_files(vec!["app".to_string()].into_iter().skip(1)), Vec::<String>::new());
+    }
 
     #[test]
     fn classifies_windows_installs() {
@@ -177,28 +207,18 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .setup(|app| {
+        .setup(|_app| {
             // Files passed on the command line (e.g. "Open with Downbeat" on
-            // Windows): redirect the main window to its own URL with a
-            // ?files= query before the frontend reads it, so startup opens
-            // exactly these files instead of restoring the last session.
-            // --no-default-features is filtered because tauri dev passes it
-            // on some platforms and it is not a file.
-            let files: Vec<String> = std::env::args().skip(1).filter(|a| a != "--no-default-features").collect();
+            // Windows) are stashed here; the frontend fetches them via the
+            // startup_files command at boot. No webview navigation: on
+            // Windows, navigating from setup() breaks the initial page load.
+            let files = collect_startup_files(std::env::args().skip(1));
             if !files.is_empty() {
-                if let Some(win) = app.get_webview_window("main") {
-                    if let Ok(mut url) = win.url() {
-                        let encoded = files.iter().map(|f| percent_encode(f)).collect::<Vec<_>>().join(",");
-                        url.set_query(Some(&format!("files={encoded}")));
-                        if let Err(e) = win.navigate(url) {
-                            eprintln!("failed to open command-line files: {e}");
-                        }
-                    }
-                }
+                let _ = STARTUP_FILES.set(Mutex::new(files));
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![read_file, write_file, write_file_bytes, watch_file, unwatch_file, install_kind])
+        .invoke_handler(tauri::generate_handler![read_file, write_file, write_file_bytes, watch_file, unwatch_file, install_kind, startup_files])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
