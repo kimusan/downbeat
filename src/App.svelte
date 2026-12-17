@@ -10,6 +10,7 @@
   import AboutDialog from './lib/ui/AboutDialog.svelte';
   import UpdateToast from './lib/ui/UpdateToast.svelte';
   import { checkForUpdate, type UpdateInfo } from './lib/update/check';
+  import { relaunch } from '@tauri-apps/plugin-process';
   import ImagePaste from './lib/ui/ImagePaste.svelte';
   import { ask } from '@tauri-apps/plugin-dialog';
   import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -648,6 +649,8 @@
     version={update.version}
     current={__APP_VERSION__}
     url={update.url}
+    install={update.install}
+    onRestart={() => void relaunch()}
     onDismiss={() => (update = null)}
   />
 {/if}

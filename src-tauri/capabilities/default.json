@@ -19,6 +19,8 @@
     "core:window:allow-show",
     "dialog:default",
     "store:default",
-    "opener:default"
+    "opener:default",
+    "updater:default",
+    "process:allow-restart"
   ]
 }

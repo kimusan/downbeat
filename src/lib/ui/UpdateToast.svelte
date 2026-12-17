@@ -6,25 +6,58 @@
     version,
     current,
     url,
+    install,
+    onRestart,
     onDismiss,
   } = $props<{
     version: string;
     current: string;
     url: string;
+    install?: () => Promise<void>;
+    onRestart: () => void;
     onDismiss: () => void;
   }>();
+
+  // available -> installing -> installed (restart to finish)
+  let phase = $state<'available' | 'installing' | 'installed'>('available');
+
+  async function updateNow() {
+    if (!install) return;
+    phase = 'installing';
+    try {
+      await install();
+      phase = 'installed';
+    } catch {
+      phase = 'available'; // let the user retry or fall back to the browser
+    }
+  }
 </script>
 
 <div class="update-toast" role="status" aria-live="polite">
-  <span class="glyph">{@html icon('info')}</span>
-  <div class="body">
-    <strong>Downbeat {version} is available</strong>
-    <span class="muted">You are running {current}</span>
-  </div>
-  <button
-    class="download"
-    onclick={() => void openUrl(url).catch(() => {})}
-  >Download</button>
+  {#if phase === 'installed'}
+    <span class="glyph ok">{@html icon('check')}</span>
+    <div class="body">
+      <strong>Downbeat {version} installed</strong>
+      <span class="muted">Restart Downbeat to finish updating</span>
+    </div>
+    <button class="download" onclick={onRestart}>Restart</button>
+  {:else}
+    <span class="glyph">{@html icon('info')}</span>
+    <div class="body">
+      <strong>Downbeat {version} is available</strong>
+      <span class="muted">You are running {current}</span>
+    </div>
+    {#if install}
+      <button class="download" onclick={() => void updateNow()} disabled={phase === 'installing'}>
+        {phase === 'installing' ? 'Updating…' : 'Update now'}
+      </button>
+    {:else}
+      <button
+        class="download"
+        onclick={() => void openUrl(url).catch(() => {})}
+      >Download</button>
+    {/if}
+  {/if}
   <button class="dismiss" onclick={onDismiss} aria-label="Dismiss update notice">
     {@html icon('close')}
   </button>
@@ -58,6 +91,7 @@
     flex-shrink: 0;
     color: var(--accent, #0969da);
   }
+  .glyph.ok { color: #2da44e; }
   .glyph :global(svg) { width: 18px; height: 18px; }
   .body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .muted { color: var(--muted, #656d76); font-size: 12px; }
@@ -72,7 +106,8 @@
     font-size: 12px;
     cursor: pointer;
   }
-  .download:hover { opacity: 0.9; }
+  .download:hover:not(:disabled) { opacity: 0.9; }
+  .download:disabled { opacity: 0.6; cursor: default; }
   .dismiss {
     display: flex;
     align-items: center;
