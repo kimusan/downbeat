@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AppSettings } from '../theme/settings';
+  import { parseKeybinding, formatKeybinding } from '../editor/keybinding';
 
   let { open, settings, onUpdate, onClose } = $props<{
     open: boolean;
@@ -10,6 +11,38 @@
 
   let firstControl = $state<HTMLInputElement | null>(null);
   let cssEl = $state<HTMLTextAreaElement | null>(null);
+
+  // Autocomplete trigger capture: the button eats the next keydown and turns
+  // it into the serialized binding. Bare modifier presses wait for a real
+  // key; Escape cancels; anything the parser rejects keeps the capture open.
+  let capturing = $state(false);
+  const autocompleteLabel = $derived.by(() => {
+    const p = parseKeybinding(settings.autocompleteKey);
+    return p ? formatKeybinding(p) : settings.autocompleteKey;
+  });
+
+  function onCaptureKeydown(e: KeyboardEvent) {
+    if (!capturing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      capturing = false;
+      return;
+    }
+    if (e.key === 'Control' || e.key === 'Alt' || e.key === 'Shift' || e.key === 'Meta') return;
+    const mods = [
+      e.ctrlKey && 'ctrl',
+      e.altKey && 'alt',
+      e.shiftKey && 'shift',
+      e.metaKey && 'meta',
+    ].filter(Boolean);
+    const key = e.key === ' ' ? 'space' : e.key.toLowerCase();
+    const serialized = [...mods, key].join('+');
+    if (parseKeybinding(serialized)) {
+      onUpdate({ ...settings, autocompleteKey: serialized });
+      capturing = false;
+    }
+  }
 
   // The CSS textarea is uncontrolled; re-seed it when the panel (re)opens or
   // the prop changes behind it. Guarded so a user's in-progress typing
@@ -119,6 +152,17 @@
           />
           <span>Word wrap</span>
         </label>
+        <div class="row">
+          <span class="lbl">Autocomplete key</span>
+          <button
+            type="button"
+            class="keycap"
+            class:capturing
+            title="Click, then press the keys to trigger snippet autocomplete"
+            onclick={() => (capturing = !capturing)}
+            onkeydown={onCaptureKeydown}
+          >{capturing ? 'Press keys, Esc to cancel' : autocompleteLabel}</button>
+        </div>
       </section>
 
       <section aria-label="Behavior">
@@ -224,6 +268,21 @@
     margin-bottom: 8px;
   }
   .lbl { font-size: 13px; }
+  .keycap {
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 6px;
+    background: var(--bg, #ffffff);
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    padding: 4px 10px;
+    cursor: pointer;
+    min-width: 120px;
+  }
+  .keycap.capturing {
+    border-color: var(--accent, #0969da);
+    color: var(--accent, #0969da);
+  }
   .zoom { display: flex; align-items: center; gap: 8px; }
   .zoom input[type='range'] { width: 140px; accent-color: var(--accent, #0969da); }
   .zoom output { font-size: 13px; min-width: 4ch; text-align: right; }

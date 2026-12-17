@@ -29,7 +29,7 @@ export class TabModel {
 
   ensureEditor(): void {
     if (this.editor || !this.editorEl) return;
-    const e = createEditor(this.editorEl, 'light');
+    const e = createEditor(this.editorEl);
     e.setValue(this.content);
     e.onDidChangeModelContent(() => {
       this.content = e.getValue();

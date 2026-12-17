@@ -29,7 +29,7 @@
   import QuickOpen from './lib/ui/QuickOpen.svelte';
   import CommandPalette from './lib/ui/CommandPalette.svelte';
   import { resolveTargetPath } from './lib/preview/paths';
-  import { setVimEnabled } from './lib/editor/monacoSetup';
+  import { setVimEnabled, setAutocompleteKey } from './lib/editor/monacoSetup';
   import { surroundSelection, toggleLinePrefix, insertTable } from './lib/editor/actions';
   import { renderMarkdown } from './lib/preview/pipeline';
   import { toStandaloneHtml } from './lib/export/exportHtml';
@@ -251,6 +251,13 @@
     const ed = store.active?.editor;
     if (!ed) return;
     ed.updateOptions({ wordWrap: settings.wordWrap ? 'on' : 'off' });
+  });
+
+  // Autocomplete trigger key: global Monaco keybinding rules, re-applied
+  // whenever the setting changes (Settings dialog or session load).
+  $effect(() => {
+    void settings.autocompleteKey;
+    setAutocompleteKey(settings.autocompleteKey);
   });
 
   // Vim mode: same reactive pattern, so a newly adopted editor (tab switch,

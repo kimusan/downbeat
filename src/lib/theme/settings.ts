@@ -1,5 +1,6 @@
 import { load as loadStore } from '@tauri-apps/plugin-store';
 import { PRESETS, type ThemeId } from './themes';
+import { parseKeybinding } from '../editor/keybinding';
 
 export interface AppSettings {
   vim: boolean;
@@ -9,6 +10,9 @@ export interface AppSettings {
   theme: ThemeId | 'system';
   zoom: number;
   systemTitleBar: boolean;
+  // Serialized keybinding ("ctrl+space") that triggers snippet autocomplete.
+  // Rebindable because many systems reserve Ctrl+Space (e.g. IME switching).
+  autocompleteKey: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -19,6 +23,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   zoom: 1,
   systemTitleBar: false,
+  autocompleteKey: 'ctrl+space',
 };
 
 function asBoolean(value: unknown, fallback: boolean): boolean {
@@ -35,6 +40,11 @@ function asZoom(value: unknown): number {
   return Math.min(1.6, Math.max(0.8, value));
 }
 
+function asAutocompleteKey(value: unknown): string {
+  if (typeof value !== 'string' || !parseKeybinding(value)) return DEFAULT_SETTINGS.autocompleteKey;
+  return value;
+}
+
 // Pure: merge a partial (of any shape, e.g. straight from disk) over defaults,
 // type-checking each key so a hand-edited store can never yield bad values.
 export function normalizeSettings(raw: unknown): AppSettings {
@@ -47,6 +57,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
     theme: asTheme(r.theme),
     zoom: asZoom(r.zoom),
     systemTitleBar: asBoolean(r.systemTitleBar, DEFAULT_SETTINGS.systemTitleBar),
+    autocompleteKey: asAutocompleteKey(r.autocompleteKey),
   };
 }
 
