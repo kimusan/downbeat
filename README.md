@@ -53,7 +53,7 @@ Get the latest installer from the [releases page](https://github.com/kimusan/dow
 | Linux (rpm) | `Downbeat-0.1.X-1.x86_64.rpm` |
 | Linux (AppImage) | `Downbeat_0.1.X_amd64.AppImage` |
 
-The portable zip needs WebView2, which Windows 10 and 11 already include.
+The portable zip needs WebView2, which Windows 10 and 11 already include. It also ships `register-md.cmd`: run it once (no admin needed) and Downbeat appears in "Open with" for `.md` files, ready to be picked as the default.
 
 Downbeat checks for newer releases at startup. On the Windows installers and the Linux AppImage it updates itself in place, and updates are signed. Users of the deb, rpm, and portable builds get a toast with a download link instead. You will not be visiting the releases page often.
 
