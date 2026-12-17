@@ -68,6 +68,10 @@ npm run tauri dev
 
 Tests run on vitest with `npm test`, and `npm run check` handles type-checking.
 
+## The name
+
+It started with MarkDOWN. Keep the down, keep falling, and you land on downbeat: in music, the beat a conductor marks with a downward stroke, the one that says a bar is beginning. A word for the start of something, with some calm attached. That is the whole story. It took less time than this paragraph did.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
