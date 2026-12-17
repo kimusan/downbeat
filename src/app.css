@@ -42,6 +42,42 @@ html[data-theme='dark'] {
   --callout-caution: #ff7b72; --callout-caution-bg: #67060c33;
 }
 
+/* Monaco's standalone theme service defines its --vscode-* color variables
+   only under .monaco-editor / .monaco-component, but the editor context menu
+   is mounted by the context view service outside those elements. There the
+   variables are undefined, so the menu paints no background, no border, and
+   inherits black text: invisible in dark mode. Define the menu palette at
+   the document root (values mirror the app's own dropdown menus); inside
+   the editor, Monaco's matched rule still wins, so this only fills the gap. */
+:root {
+  --vscode-menu-background: #ffffff;
+  --vscode-menu-foreground: #1f2328;
+  --vscode-menu-selectionBackground: #eaeef2;
+  --vscode-menu-selectionForeground: #1f2328;
+  --vscode-menu-selectionBorder: #ffffff;
+  --vscode-menu-border: #d0d7de;
+  --vscode-menu-separatorBackground: #d0d7de;
+  --vscode-keybindingLabel-background: rgba(51, 54, 56, 0.06);
+  --vscode-keybindingLabel-foreground: #656d76;
+  --vscode-keybindingLabel-border: rgba(51, 54, 56, 0.10);
+  --vscode-keybindingLabel-bottomBorder: rgba(51, 54, 56, 0.14);
+  --vscode-shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+html[data-theme='dark'] {
+  --vscode-menu-background: #1c2128;
+  --vscode-menu-foreground: #e6edf3;
+  --vscode-menu-selectionBackground: #262c36;
+  --vscode-menu-selectionForeground: #e6edf3;
+  --vscode-menu-selectionBorder: #1c2128;
+  --vscode-menu-border: #30363d;
+  --vscode-menu-separatorBackground: #30363d;
+  --vscode-keybindingLabel-background: rgba(255, 255, 255, 0.08);
+  --vscode-keybindingLabel-foreground: #8b949e;
+  --vscode-keybindingLabel-border: rgba(255, 255, 255, 0.12);
+  --vscode-keybindingLabel-bottomBorder: rgba(255, 255, 255, 0.18);
+  --vscode-shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
 /* Zen mode hides all chrome except the content. */
 html[data-zen='true'] #app > :is(.titlebar, .error-bar) { display: none; }
 html[data-zen='true'] .status { display: none; }
