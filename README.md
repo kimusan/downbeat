@@ -72,6 +72,8 @@ Tests run on vitest with `npm test`, and `npm run check` handles type-checking.
 
 It started with MarkDOWN. Keep the down, keep falling, and you land on downbeat: in music, the beat a conductor marks with a downward stroke, the one that says a bar is beginning. A word for the start of something, with some calm attached. That is the whole story. It took less time than this paragraph did.
 
+The logo says the same thing in two strokes: an M for markdown, and a down arrow for the downbeat. White on black, nothing else.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
