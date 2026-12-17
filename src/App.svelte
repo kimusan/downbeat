@@ -8,6 +8,8 @@
   import StatusBar from './lib/ui/StatusBar.svelte';
   import TitleBar from './lib/ui/TitleBar.svelte';
   import AboutDialog from './lib/ui/AboutDialog.svelte';
+  import UpdateToast from './lib/ui/UpdateToast.svelte';
+  import { checkForUpdate, type UpdateInfo } from './lib/update/check';
   import ImagePaste from './lib/ui/ImagePaste.svelte';
   import { ask } from '@tauri-apps/plugin-dialog';
   import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -49,6 +51,7 @@
   let settings = $state<AppSettings>(DEFAULT_SETTINGS);
   let showSettings = $state(false);
   let showAbout = $state(false);
+  let update = $state<UpdateInfo | null>(null);
   let showQuickOpen = $state(false);
   let showPalette = $state(false);
   function toggleZen() { zen = !zen; }
@@ -176,6 +179,16 @@
   function onAbout() {
     showAbout = true;
   }
+
+  // Startup update check: ask GitHub for the newest release a couple of
+  // seconds in (after the UI settles), show a toast only if it is newer.
+  // checkForUpdate swallows every failure, so offline starts stay silent.
+  $effect(() => {
+    const t = setTimeout(() => {
+      void checkForUpdate(__APP_VERSION__).then((u) => (update = u));
+    }, 2500);
+    return () => clearTimeout(t);
+  });
 
   // Close every tab to reveal the home view. One confirm for the whole batch,
   // so N dirty tabs do not mean N dialogs.
@@ -630,6 +643,14 @@
   version={__APP_VERSION__}
   onClose={() => (showAbout = false)}
 />
+{#if update}
+  <UpdateToast
+    version={update.version}
+    current={__APP_VERSION__}
+    url={update.url}
+    onDismiss={() => (update = null)}
+  />
+{/if}
 <QuickOpen
   open={showQuickOpen}
   items={quickOpenItems}
