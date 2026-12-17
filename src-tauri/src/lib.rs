@@ -99,6 +99,75 @@ fn percent_encode(s: &str) -> String {
     out
 }
 
+// Classifies how this copy is installed from its executable path, so the
+// update check can pick the right route: in-place where the platform allows
+// (Windows installers, AppImage), download link otherwise. Path-shape based
+// rather than cfg-gated, so it is unit-testable on any host.
+fn classify_exe(path: &str) -> &'static str {
+    let p = path.to_ascii_lowercase();
+    if p.starts_with("/tmp/.mount_") {
+        "linux-appimage"
+    } else if p.starts_with("/usr/") {
+        "linux-package"
+    } else if p.contains("\\program files") || p.contains("\\appdata\\local\\programs\\") {
+        "windows-installed"
+    } else if p.contains('\\') {
+        "windows-portable"
+    } else {
+        "other"
+    }
+}
+
+#[tauri::command]
+fn install_kind() -> String {
+    std::env::current_exe()
+        .map(|p| classify_exe(&p.to_string_lossy()).to_string())
+        .unwrap_or_else(|_| "unknown".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::classify_exe;
+
+    #[test]
+    fn classifies_windows_installs() {
+        assert_eq!(
+            classify_exe("C:\\Program Files\\Downbeat\\Downbeat.exe"),
+            "windows-installed"
+        );
+        assert_eq!(
+            classify_exe("C:\\Program Files (x86)\\Downbeat\\Downbeat.exe"),
+            "windows-installed"
+        );
+        assert_eq!(
+            classify_exe("C:\\Users\\kim\\AppData\\Local\\Programs\\Downbeat\\Downbeat.exe"),
+            "windows-installed"
+        );
+    }
+
+    #[test]
+    fn classifies_windows_portable() {
+        assert_eq!(
+            classify_exe("C:\\Users\\kim\\Downloads\\Downbeat_v0.1.3_x64_portable\\Downbeat_v0.1.3_x64_portable.exe"),
+            "windows-portable"
+        );
+        assert_eq!(classify_exe("D:\\tools\\downbeat\\app.exe"), "windows-portable");
+    }
+
+    #[test]
+    fn classifies_linux() {
+        assert_eq!(
+            classify_exe("/tmp/.mount_Downbe1234/usr/bin/downbeat"),
+            "linux-appimage"
+        );
+        assert_eq!(classify_exe("/usr/bin/downbeat"), "linux-package");
+        assert_eq!(
+            classify_exe("/home/kim/Projects/downbeat/src-tauri/target/debug/app"),
+            "other"
+        );
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -129,7 +198,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![read_file, write_file, write_file_bytes, watch_file, unwatch_file])
+        .invoke_handler(tauri::generate_handler![read_file, write_file, write_file_bytes, watch_file, unwatch_file, install_kind])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
