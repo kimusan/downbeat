@@ -70,7 +70,7 @@ Tests run on vitest with `npm test`, and `npm run check` handles type-checking.
 
 ## License
 
-Not yet chosen. Watch the repository for updates.
+MIT. See [LICENSE](LICENSE).
 
 ---
 
