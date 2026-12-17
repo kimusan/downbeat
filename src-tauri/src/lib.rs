@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
 
 // A watcher handle boxed so it can live in a type-erased registry keyed by id.
@@ -201,6 +201,23 @@ mod tests {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Single instance: register first, per plugin docs. A second launch
+        // (double-clicking a file with the app already running) never reaches
+        // the builder; it hands its command line to this instance and exits.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            let files = collect_startup_files(argv.into_iter().skip(1));
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.show();
+                let _ = win.set_focus();
+                if !files.is_empty() {
+                    let _ = app.emit_to(
+                        tauri::EventTarget::labeled("main"),
+                        "db-open-files",
+                        files,
+                    );
+                }
+            }
+        }))
         .manage(WatcherState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::new().build())

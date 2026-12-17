@@ -371,6 +371,12 @@
         s.windows[e.payload.label] = { tabs: e.payload.tabs, active: e.payload.active };
       });
     });
+
+    // A second app launch (double-clicked file while Downbeat is running)
+    // hands its paths to this instance; open them as tabs.
+    void getCurrentWindow().listen<string[]>('db-open-files', (e) => {
+      for (const p of e.payload) void openPath(p);
+    });
   }
 
   async function noteRecent(p: string) {
