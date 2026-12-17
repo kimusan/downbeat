@@ -86,7 +86,18 @@
         </div>
         <div class="row">
           <span class="lbl">Zoom</span>
-          <output>{Math.round(settings.zoom * 100)}%</output>
+          <div class="zoom">
+            <input
+              type="range"
+              min="80"
+              max="160"
+              step="10"
+              value={Math.round(settings.zoom * 100)}
+              aria-label="Zoom"
+              oninput={(e) => onUpdate({ ...settings, zoom: e.currentTarget.valueAsNumber / 100 })}
+            />
+            <output>{Math.round(settings.zoom * 100)}%</output>
+          </div>
         </div>
       </section>
 
@@ -213,6 +224,9 @@
     margin-bottom: 8px;
   }
   .lbl { font-size: 13px; }
+  .zoom { display: flex; align-items: center; gap: 8px; }
+  .zoom input[type='range'] { width: 140px; accent-color: var(--accent, #0969da); }
+  .zoom output { font-size: 13px; min-width: 4ch; text-align: right; }
   .radios { display: flex; gap: 12px; }
   .radio {
     display: inline-flex;
