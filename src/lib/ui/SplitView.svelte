@@ -10,6 +10,7 @@
   import Toc from './Toc.svelte';
   import EditorToolbar from './EditorToolbar.svelte';
   import { foldRanges, isHiddenLine, type FoldHeading } from './fold';
+  import { clampRatio } from './splitRatio';
 
   let {
     model,
@@ -28,6 +29,7 @@
     onList = () => {},
     onCode = () => {},
     onTable = () => {},
+    onRatio = () => {},
   } = $props<{
     model: TabModel;
     theme: EditorTheme;
@@ -45,6 +47,7 @@
     onList?: () => void;
     onCode?: () => void;
     onTable?: () => void;
+    onRatio?: (ratio: number) => void;
   }>();
 
   let editorEl = $state<HTMLDivElement | null>(null);
@@ -337,24 +340,63 @@
     e.preventDefault();
     onZoomBy(e.deltaY < 0 ? 0.1 : -0.1);
   }
+
+  // --- split divider ---
+  // The rendered share is clamped so a hand-edited session file can never
+  // collapse a pane; the same clamp bounds every drag update.
+  const splitRatio = $derived(clampRatio(model.ratio));
+  let containerEl = $state<HTMLDivElement | null>(null);
+  let dragging = $state(false);
+
+  function onDividerDown(e: PointerEvent) {
+    if (e.button !== 0) return;
+    // Capture keeps the move/up events flowing to the divider even when the
+    // pointer wanders over Monaco or the preview.
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    dragging = true;
+  }
+
+  function onDividerMove(e: PointerEvent) {
+    if (!dragging || !containerEl) return;
+    const rect = containerEl.getBoundingClientRect();
+    onRatio(clampRatio((e.clientX - rect.left) / rect.width));
+  }
+
+  function onDividerUp() {
+    dragging = false;
+  }
+
 </script>
 
 <!-- Both panes stay mounted; view mode toggles visibility with CSS so the
      editor keeps its model, cursor, and scroll position across mode
      switches. Unmounting the editor pane would dispose Monaco and lose
      all of that state. -->
-<div class="container">
+<div class="container" class:dragging bind:this={containerEl}>
   <div
     class="editor-col"
     class:hidden={!editorVisible}
-    class:split-edge={editorVisible && previewVisible}
-    style={previewVisible && editorVisible ? `flex: 0 0 ${model.ratio * 100}%` : undefined}
+    style={previewVisible && editorVisible ? `flex: 0 0 ${splitRatio * 100}%` : undefined}
   >
     {#if editorVisible}
       <EditorToolbar {onBold} {onItalic} {onHeading} {onLink} {onList} {onCode} {onTable} />
     {/if}
     <div bind:this={editorEl} class="pane editor-pane"></div>
   </div>
+  {#if editorVisible && previewVisible}
+    <div
+      class="divider"
+      class:active={dragging}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize editor and preview"
+      onpointerdown={onDividerDown}
+      onpointermove={onDividerMove}
+      onpointerup={onDividerUp}
+      onpointercancel={onDividerUp}
+      ondblclick={() => onRatio(0.5)}
+    ></div>
+  {/if}
   <div
     bind:this={previewEl}
     class="pane preview"
@@ -384,8 +426,37 @@
      the hidden state needs the higher-specificity pair to actually hide the
      editor column in preview mode. */
   .editor-col.hidden { display: none; }
-  .editor-col.split-edge { border-right: 1px solid var(--border, #d0d7de); }
   .editor-pane { flex: 1; }
+  /* Drag hit area between the panes; the visible 1px line is centered inside
+     it so the grab target is comfortable without looking heavy. */
+  .divider {
+    flex: 0 0 7px;
+    margin: 0 -3px;
+    z-index: 5;
+    cursor: col-resize;
+    background: transparent;
+    position: relative;
+    touch-action: none;
+  }
+  .divider::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 3px;
+    width: 1px;
+    background: var(--border, #d0d7de);
+  }
+  .divider:hover::after,
+  .divider.active::after {
+    width: 3px;
+    left: 2px;
+    background: var(--accent, #0969da);
+  }
+  /* While dragging, the pointer travels over selectable content; keep the
+     drag from highlighting text in either pane. */
+  .container.dragging { user-select: none; }
+  .container.dragging .divider { cursor: col-resize; }
   /* position: relative makes this pane the offsetParent of the stamped
      blocks, so their offsetTop is measured against the scroll pane and lines
      up with previewEl.scrollTop (required by the scroll sync). */

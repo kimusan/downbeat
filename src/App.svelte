@@ -623,7 +623,7 @@
     <div class="empty">Loading...</div>
   {/if}
 {:else}
-  <SplitView model={store.active!} theme={resolvedBase} contentZoom={contentZoom} customCss={settings.customCss} onZoomBy={(d) => setZoom(contentZoom + d)} showToc={showToc} onTocSelect={() => {}} onOpenTarget={openTarget} resolveEmbed={resolveEmbed} {onBold} {onItalic} {onHeading} {onLink} {onList} {onCode} {onTable} />
+  <SplitView model={store.active!} theme={resolvedBase} contentZoom={contentZoom} customCss={settings.customCss} onZoomBy={(d) => setZoom(contentZoom + d)} showToc={showToc} onTocSelect={() => {}} onOpenTarget={openTarget} resolveEmbed={resolveEmbed} onRatio={(r) => { if (store.active) { store.active.ratio = r; scheduleSessionSave(); } }} {onBold} {onItalic} {onHeading} {onLink} {onList} {onCode} {onTable} />
   <ImagePaste model={store.active} />
 {/if}
 <Settings
