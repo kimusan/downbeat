@@ -183,6 +183,14 @@
           />
           <span>Use system title bar</span>
         </label>
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={settings.restoreLastTabs}
+            onchange={(e) => onUpdate({ ...settings, restoreLastTabs: e.currentTarget.checked })}
+          />
+          <span>Reopen previous tabs when opening a file</span>
+        </label>
       </section>
 
       <section aria-label="Preview">

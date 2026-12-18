@@ -150,11 +150,13 @@
   // The window is created hidden (tauri.conf.json visible:false) so the
   // decoration mode can be resolved before anything is painted — no frameless
   // flash for systemTitleBar users.
+  let settingsReady = $state(false);
   $effect(() => {
     let active = true;
     void loadSettings().then(async (s) => {
       if (!active) return;
       settings = s;
+      settingsReady = true;
       theme = s.theme as 'light' | 'dark' | 'system';
       contentZoom = s.zoom;
       try {
@@ -312,15 +314,30 @@
   // Restore on launch: new windows open their startup files; the coordinator
   // reopens its last tabs (or the most recent file) once the session loads.
   // The main window waits for the startup_files answer before restoring, so
-  // an "Open with Downbeat" launch opens the file, not the last session.
+  // an "Open with Downbeat" launch opens the file, not the last session —
+  // unless restoreLastTabs is on, in which case the last session's tabs come
+  // back too and the new file stays the active tab.
   let restored = false;
   $effect(() => {
     void session;
-    if (restored || !session || !argvChecked) return;
+    if (restored || !session || !argvChecked || !settingsReady) return;
     if (startupFiles.length > 0) {
-      // New window: open just the paths (default view/ratio).
+      // New window: open the paths. With restoreLastTabs (main window only),
+      // prepend the last session's tabs; store.open dedupes, so a file that
+      // is already open just activates.
       restored = true;
-      void store.load(startupFiles).then(() => {
+      let paths = startupFiles;
+      let restoreViews: { path: string; view: 'split' | 'editor' | 'preview'; ratio: number }[] = [];
+      if (settings.restoreLastTabs && isCoordinator) {
+        const entry = session!.windows[myLabel];
+        restoreViews = entry?.tabs ?? [];
+        paths = [...restoreViews.map((t) => t.path), ...startupFiles];
+      }
+      void store.load(paths, { active: startupFiles[0] }).then(() => {
+        for (const wt of restoreViews) {
+          const tab = store.tabs.find((t) => t.path === wt.path);
+          if (tab) { tab.view = wt.view; tab.ratio = wt.ratio; }
+        }
         for (const p of startupFiles) void watch(p);
         if (!isCoordinator) {
           void getCurrentWindow().emitTo('main', 'db-windows-ack', {

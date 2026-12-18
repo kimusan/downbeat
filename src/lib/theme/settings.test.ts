@@ -29,3 +29,10 @@ test('normalizeSettings keeps boolean systemTitleBar and defaults missing to fal
   expect(normalizeSettings({}).systemTitleBar).toBe(false);
   expect(normalizeSettings({ systemTitleBar: 'yes' }).systemTitleBar).toBe(false);
 });
+
+test('restoreLastTabs defaults to false and only accepts booleans', () => {
+  expect(DEFAULT_SETTINGS.restoreLastTabs).toBe(false);
+  expect(normalizeSettings({ restoreLastTabs: true }).restoreLastTabs).toBe(true);
+  expect(normalizeSettings({}).restoreLastTabs).toBe(false);
+  expect(normalizeSettings({ restoreLastTabs: 'yes' as unknown as boolean }).restoreLastTabs).toBe(false);
+});

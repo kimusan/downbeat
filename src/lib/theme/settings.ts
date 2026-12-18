@@ -13,6 +13,9 @@ export interface AppSettings {
   // Serialized keybinding ("ctrl+space") that triggers snippet autocomplete.
   // Rebindable because many systems reserve Ctrl+Space (e.g. IME switching).
   autocompleteKey: string;
+  // When opening a file into a fresh instance ("Open with Downbeat" after
+  // closing the app), also reopen the tabs from the last session.
+  restoreLastTabs: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -24,6 +27,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   zoom: 1,
   systemTitleBar: false,
   autocompleteKey: 'ctrl+space',
+  restoreLastTabs: false,
 };
 
 function asBoolean(value: unknown, fallback: boolean): boolean {
@@ -58,6 +62,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
     zoom: asZoom(r.zoom),
     systemTitleBar: asBoolean(r.systemTitleBar, DEFAULT_SETTINGS.systemTitleBar),
     autocompleteKey: asAutocompleteKey(r.autocompleteKey),
+    restoreLastTabs: asBoolean(r.restoreLastTabs, DEFAULT_SETTINGS.restoreLastTabs),
   };
 }
 
