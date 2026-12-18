@@ -107,7 +107,7 @@ git commit -m "add markdownFoldRanges: heading fold ranges for the editor"
 
 **Interfaces:**
 - Consumes: Task 1's `MdFoldRange` / `markdownFoldRanges`.
-- A fence line matches `/^\s*(`{3,}|~{3,})/` (leading whitespace stripped; a deliberately permissive call vs CommonMark's 3-space rule, so fences inside list items fold). Info strings may follow an opening backtick fence (not a tilde fence). A closing fence is the first later line that is entirely a run of the same character, at least as long as the opening, with only whitespace after. Fence range: `{ start: openingLine, end: closingLine, kind: 'fence' }`; unterminated folds to the last line.
+- A fence line matches `/^\s*(`{3,}|~{3,})/` (leading whitespace stripped; a deliberately permissive call vs CommonMark's 3-space rule, so fences inside list items fold). A backtick fence's info string may not contain backticks (CommonMark; `` ```code``` `` is inline code, not a fence); a tilde fence's info string may contain anything. A closing fence is the first later line that is entirely a run of the same character, at least as long as the opening, with only whitespace after. Fence range: `{ start: openingLine, end: closingLine, kind: 'fence' }`; unterminated folds to the last line, unless the opening fence is the last line (no range).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -207,7 +207,7 @@ Expected: new tests FAIL (no indent ranges).
 
 - [ ] **Step 3: Implement the indent scan**
 
-Second pass over the lines, skipping lines inside fences (the first pass can record fence spans for reuse). Stack of open `{ indent, start }` entries: a list-item line pushes an entry when the next non-blank line's indent is greater; any non-blank line whose indent is `<=` the top entry's indent pops it, closing at the previous non-blank line. Blank lines never pop. Entries open at end of text close at the last non-blank line. Push only `end > start`.
+Second pass over the lines. Fence lines take part like ordinary lines, exactly as Monaco's fallback treated them (skipping them strips the chevron from list items containing an indented code block, and lets a top-level code block after a list be swallowed as list children). Stack of open `{ indent, start }` entries: a list-item line pushes an entry when the next non-blank line's indent is greater; any non-blank line whose indent is `<=` the top entry's indent pops it, closing at the previous non-blank line. Blank lines never pop. Entries open at end of text close at the last non-blank line. Push only `end > start`.
 
 - [ ] **Step 4: Run test to verify it passes**
 

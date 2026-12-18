@@ -79,3 +79,30 @@ test('indented continuation lines do not open indent ranges themselves', () => {
   const doc2 = 'paragraph:\n    continuation, not a list\n';
   expect(markdownFoldRanges(doc2)).toEqual([]);
 });
+
+test('a lone opening fence at EOF emits no range', () => {
+  expect(markdownFoldRanges('text\n```')).toEqual([]);
+});
+
+test('a line starting with triple backticks around text does not open a fence', () => {
+  const doc2 = '```code``` is inline code\n\n# Real\n\ntext';
+  expect(markdownFoldRanges(doc2)).toEqual([{ start: 3, end: 5, kind: 'heading' }]);
+});
+
+test('tilde fence info strings may contain backticks', () => {
+  const doc2 = '~~~ js`x\ncode\n~~~';
+  expect(markdownFoldRanges(doc2)).toEqual([{ start: 1, end: 3, kind: 'fence' }]);
+});
+
+test('list item containing an indented fenced block keeps its chevron', () => {
+  const doc2 = '- item\n  ```js\n  code\n  ```\n- next';
+  const r = markdownFoldRanges(doc2);
+  expect(r).toContainEqual({ start: 1, end: 4, kind: 'indent' });
+  expect(r).toContainEqual({ start: 2, end: 4, kind: 'fence' });
+});
+
+test('a code block after a list does not become the list item child', () => {
+  const doc2 = '- a\n\n```\nx\n```\n\n  - sub';
+  const r = markdownFoldRanges(doc2).filter((x) => x.kind === 'indent');
+  expect(r).toEqual([]);
+});

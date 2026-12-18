@@ -53,6 +53,14 @@ chevrons disappear.
   folding contribution. To be resolved when stage 2 starts.
 - Verify why the preview's +/− markers (injected by `applyFolding`) are not
   visible on the user's machine; stage 2 depends on that path working.
+- Heading-set parity gap to resolve before the editor→preview mapping lands
+  (review finding, accepted for stage 1): the editor detects ATX headings
+  only, while the preview folds every rendered `h1..h6` (full CommonMark via
+  remark-parse). Setext headings (`Title` / `===`), blockquote headings, and
+  up-to-3-space indented ATX headings therefore fold in the preview but get
+  no editor chevron. Stage 1 is editor-only, so this is an under-fold, not a
+  breakage; stage 2's line-for-line mapping needs the sets reconciled (either
+  extend the editor scan or restrict the preview's heading collection).
 
 ## Stage 3 (optional)
 

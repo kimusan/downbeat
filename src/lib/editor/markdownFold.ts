@@ -19,12 +19,11 @@ function indentWidth(line: string): number {
   return w;
 }
 
-// True when `rest` is a legal info string: fences may carry one after the
-// marker, but a tilde fence's info string cannot contain backticks (and a
-// closing fence never reaches this check, being bare).
+// True when `rest` is a legal info string. CommonMark: a backtick fence's
+// info string may not contain backticks (```code``` is inline code, not a
+// fence); a tilde fence's info string may contain anything.
 function isOpenFence(marker: string, rest: string): boolean {
-  if (marker.startsWith('`')) return true;
-  return !rest.includes('`');
+  return marker.startsWith('`') ? !rest.includes('`') : true;
 }
 
 // Fold ranges for the whole document, sorted by start line. Heading sections
@@ -39,11 +38,8 @@ export function markdownFoldRanges(text: string): MdFoldRange[] {
   const ranges: MdFoldRange[] = [];
 
   const headings: { line: number; level: number }[] = [];
-  // 1-based [start, end] spans of fenced blocks; the indent scan skips their
-  // interior so indented code never grows list folds.
-  const fenceSpans: { start: number; end: number }[] = [];
   // Open fence: marker character + minimum length. Lines strictly inside are
-  // skipped for structure detection.
+  // skipped for heading detection.
   let fence: { char: string; len: number; start: number } | null = null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -52,7 +48,6 @@ export function markdownFoldRanges(text: string): MdFoldRange[] {
       const close = FENCE_CLOSE.exec(line);
       if (close && close[1][0] === fence.char && close[1].length >= fence.len) {
         ranges.push({ start: fence.start, end: lineNo, kind: 'fence' });
-        fenceSpans.push({ start: fence.start, end: lineNo });
         fence = null;
       }
       continue;
@@ -65,9 +60,11 @@ export function markdownFoldRanges(text: string): MdFoldRange[] {
     const m = ATX_HEADING.exec(line);
     if (m) headings.push({ line: lineNo, level: m[1].length });
   }
-  if (fence) {
+  // An unterminated fence folds to the last line, unless it opened on the
+  // last line itself (the transient state while typing ``` at EOF): then
+  // there is nothing to fold and no range is emitted.
+  if (fence && lines.length > fence.start) {
     ranges.push({ start: fence.start, end: lines.length, kind: 'fence' });
-    fenceSpans.push({ start: fence.start, end: lines.length });
   }
 
   for (let i = 0; i < headings.length; i++) {
@@ -79,7 +76,7 @@ export function markdownFoldRanges(text: string): MdFoldRange[] {
     if (end > h.line) ranges.push({ start: h.line, end, kind: 'heading' });
   }
 
-  ranges.push(...indentRanges(lines, fenceSpans));
+  ranges.push(...indentRanges(lines));
 
   ranges.sort((a, b) => a.start - b.start);
   return ranges;
@@ -89,17 +86,15 @@ export function markdownFoldRanges(text: string): MdFoldRange[] {
 // puts on list items with sub-items. Only list-item lines open ranges; a fold
 // starts at a list item whose next non-blank line is more indented and closes
 // at the previous non-blank line before the indentation drops back to (or
-// below) the opener's. Blank lines never close a fold.
-function indentRanges(
-  lines: string[],
-  fenceSpans: { start: number; end: number }[],
-): MdFoldRange[] {
-  const inFence = (lineNo: number) =>
-    fenceSpans.some((s) => lineNo >= s.start && lineNo <= s.end);
+// below) the opener's. Blank lines never close a fold. Fence lines take part
+// like ordinary lines, exactly as the fallback treated them: skipping them
+// would strip the chevron from list items whose child content is an indented
+// code block, and would let a top-level code block after a list be swallowed
+// as list children.
+function indentRanges(lines: string[]): MdFoldRange[] {
   // First non-blank line number after `i`, or null at end of document.
   const nextNonBlank = (i: number): number | null => {
     for (let j = i + 1; j < lines.length; j++) {
-      if (inFence(j + 1)) continue;
       if (lines[j].trim() !== '') return j + 1;
     }
     return null;
@@ -110,7 +105,6 @@ function indentRanges(
   let prevNonBlank = 0;
   for (let i = 0; i < lines.length; i++) {
     const lineNo = i + 1;
-    if (inFence(lineNo)) continue;
     const line = lines[i];
     if (line.trim() === '') continue;
     const ind = indentWidth(line);
