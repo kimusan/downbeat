@@ -3,6 +3,7 @@ import { language as baseMarkdown } from 'monaco-editor/languages/definitions/ma
 import { initVimMode, type VimAdapterInstance } from 'monaco-vim';
 import { EditorWorker } from '../../workers/monaco';
 import { snippetsForPrefix } from './markdownCompletions';
+import { markdownFoldRanges } from './markdownFold';
 import { parseKeybinding } from './keybinding';
 
 export type EditorTheme = 'light' | 'dark' | string;
@@ -33,6 +34,17 @@ export function setupMonaco(): void {
         [/\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/i, 'metatag'], // [!TYPE] callout marker
         ...md.tokenizer.linecontent,
       ],
+    },
+  });
+
+  // Folding: heading sections, fenced code blocks, and list sub-items. A
+  // registered provider replaces Monaco's fallback indentation folding, so
+  // the list ranges are required to keep the chevrons users had before.
+  // Internal `kind` is dropped: Monaco's FoldingRange.kind is a different
+  // concept (comment/imports/region).
+  monaco.languages.registerFoldingRangeProvider('markdown', {
+    provideFoldingRanges(model) {
+      return markdownFoldRanges(model.getValue()).map((r) => ({ start: r.start, end: r.end }));
     },
   });
 
