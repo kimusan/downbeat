@@ -28,3 +28,26 @@ test('CRLF text folds identically', () => {
   expect(markdownFoldRanges(doc.replace(/\n/g, '\r\n')))
     .toEqual(markdownFoldRanges(doc));
 });
+
+test('fenced code block folds from opening to closing fence', () => {
+  const doc2 = '```js\nlet a = 1;\nlet b = 2;\n```\nafter';
+  expect(markdownFoldRanges(doc2)).toEqual([{ start: 1, end: 4, kind: 'fence' }]);
+});
+
+test('tilde fences and trailing spaces close correctly', () => {
+  const doc2 = '~~~\ncode\n~~~   \n';
+  expect(markdownFoldRanges(doc2)).toEqual([{ start: 1, end: 3, kind: 'fence' }]);
+});
+
+test('unterminated fence folds to end of document', () => {
+  const doc2 = 'text\n```\ncode\nmore code';
+  expect(markdownFoldRanges(doc2)).toEqual([{ start: 2, end: 4, kind: 'fence' }]);
+});
+
+test('headings inside a fence are not structure', () => {
+  const doc2 = '# Real\n```md\n# Fake\n```\ntail';
+  const r = markdownFoldRanges(doc2);
+  expect(r).toContainEqual({ start: 1, end: 5, kind: 'heading' }); // section includes the fence
+  expect(r).toContainEqual({ start: 2, end: 4, kind: 'fence' });
+  expect(r.filter((x) => x.kind === 'heading')).toHaveLength(1);
+});
