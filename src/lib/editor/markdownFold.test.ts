@@ -51,3 +51,31 @@ test('headings inside a fence are not structure', () => {
   expect(r).toContainEqual({ start: 2, end: 4, kind: 'fence' });
   expect(r.filter((x) => x.kind === 'heading')).toHaveLength(1);
 });
+
+const list = [
+  '- main',      // 1
+  '  - sub',     // 2
+  '  - sub',     // 3
+  '- next main', // 4
+].join('\n');
+
+test('list item with sub-items folds the sub-items', () => {
+  const r = markdownFoldRanges(list);
+  expect(r).toEqual([{ start: 1, end: 3, kind: 'indent' }]); // '- next main' has no children
+});
+
+test('nested lists produce nested indent ranges', () => {
+  const doc2 = '- a\n  - b\n    - c\n  - d\n';
+  const r = markdownFoldRanges(doc2).filter((x) => x.kind === 'indent');
+  expect(r).toEqual([{ start: 1, end: 4, kind: 'indent' }, { start: 2, end: 3, kind: 'indent' }]);
+});
+
+test('blank lines inside a list do not break the fold', () => {
+  const doc2 = '- a\n\n  - sub\n';
+  expect(markdownFoldRanges(doc2)).toContainEqual({ start: 1, end: 3, kind: 'indent' });
+});
+
+test('indented continuation lines do not open indent ranges themselves', () => {
+  const doc2 = 'paragraph:\n    continuation, not a list\n';
+  expect(markdownFoldRanges(doc2)).toEqual([]);
+});
