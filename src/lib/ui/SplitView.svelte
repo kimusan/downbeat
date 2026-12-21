@@ -4,8 +4,7 @@
   import { setEditorTheme, type EditorTheme } from '../editor/monacoSetup';
   import type { TabModel } from '../tabs/TabModel.svelte';
   import './preview-bridge.css';
-  import { lineAtOffset, topForLine, prepareStamps, type LineStamp } from '../sync/sync';
-  import * as monaco from 'monaco-editor';
+  import { topForLine, prepareStamps, spanAtOffset, spanForLine, type LineStamp } from '../sync/sync';
   import Lightbox from './Lightbox.svelte';
   import Toc from './Toc.svelte';
   import EditorToolbar from './EditorToolbar.svelte';
@@ -293,9 +292,24 @@
   function syncEditorToPreview() {
     if (!model.editor || !previewEl) return;
     refreshStamps();
+    const ed = model.editor;
     const line = editorLineAtTop();
+    const { line: blockLine, nextLine } = spanForLine(byLine, line);
+    // How far the editor has scrolled through the block span, applied to
+    // the preview's matching span so mid-paragraph stays mid-paragraph.
+    let target = topForLine(byLine, blockLine);
+    if (nextLine !== null) {
+      const yStart = ed.getTopForLineNumber(blockLine);
+      const yEnd = ed.getTopForLineNumber(nextLine);
+      const top = ed.getScrollTop();
+      const frac = yEnd > yStart
+        ? Math.min(1, Math.max(0, (top - yStart) / (yEnd - yStart)))
+        : 0;
+      const nextTop = topForLine(byLine, nextLine);
+      target += frac * (nextTop - target);
+    }
     previewProgrammatic = true;
-    previewEl.scrollTop = clampScrollTop(previewEl, topForLine(byLine, line));
+    previewEl.scrollTop = clampScrollTop(previewEl, target);
     activeLine = headingAtOrBefore(line);
     setTimeout(() => { previewProgrammatic = false; }, GUARD_MS);
   }
@@ -303,16 +317,22 @@
   function syncPreviewToEditor() {
     if (!model.editor || !previewEl) return;
     refreshStamps();
-    const line = lineAtOffset(byTop, previewEl.scrollTop);
+    const ed = model.editor;
+    const { line, nextLine, frac } = spanAtOffset(byTop, previewEl.scrollTop);
+    // Lerp the fraction across the same content span in editor coordinates
+    // so a position mid-paragraph maps to mid-paragraph, not the block top.
+    let y = ed.getTopForLineNumber(line);
+    if (nextLine !== null) {
+      y += frac * (ed.getTopForLineNumber(nextLine) - y);
+    }
+    const top = ed.getScrollTop();
+    const bottom = top + ed.getLayoutInfo().height;
     editorProgrammatic = true;
-    // Reveal near the top only if the line is not already visible. Immediate,
-    // never Smooth: an animated reveal runs ~125ms, longer than the GUARD_MS
-    // window, so its trailing scroll events would look like user scrolling
-    // and trigger a reverse sync that yanks the pane the user is scrolling.
-    model.editor.revealRangeNearTopIfOutsideViewport(
-      new monaco.Range(line, 1, line, 1),
-      monaco.editor.ScrollType.Immediate,
-    );
+    // IfOutsideViewport semantics as before: never move when on screen.
+    // Instant (setScrollTop), never animated: an animated programmatic
+    // scroll outlives the GUARD_MS window and its trailing scroll events
+    // would look like user scrolling and yank the pane being scrolled.
+    if (y < top || y > bottom) ed.setScrollTop(y);
     activeLine = headingAtOrBefore(line);
     setTimeout(() => { editorProgrammatic = false; }, GUARD_MS);
   }

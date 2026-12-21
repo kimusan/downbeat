@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { lineAtOffset, topForLine, prepareStamps, type LineStamp } from './sync';
+import { topForLine, prepareStamps, spanAtOffset, spanForLine, type LineStamp } from './sync';
 
 // Stamps mimic the blocks a preview carries: a block starting at line 1
 // (top 0px), one at line 5 (top 100px), and one at line 9 (top 240px).
@@ -9,27 +9,6 @@ const stamps: LineStamp[] = [
   { line: 5, top: 100 },
   { line: 9, top: 240 },
 ];
-
-describe('lineAtOffset', () => {
-  it('returns the first block line at the top of the document', () => {
-    expect(lineAtOffset(stamps, 0)).toBe(1);
-  });
-  it('returns the line of the block containing the offset', () => {
-    expect(lineAtOffset(stamps, 50)).toBe(1);   // inside block 1 (0..100)
-    expect(lineAtOffset(stamps, 100)).toBe(5);  // exactly block 5's top
-    expect(lineAtOffset(stamps, 150)).toBe(5);  // inside block 5 (100..240)
-    expect(lineAtOffset(stamps, 240)).toBe(9);  // exactly block 9's top
-  });
-  it('returns the last block line for offsets past the document', () => {
-    expect(lineAtOffset(stamps, 100000)).toBe(9);
-  });
-  it('returns the first block line for offsets above the first block', () => {
-    expect(lineAtOffset(stamps, -50)).toBe(1);
-  });
-  it('returns 1 for an empty stamp list', () => {
-    expect(lineAtOffset([], 50)).toBe(1);
-  });
-});
 
 describe('topForLine', () => {
   it('returns the top of the block containing the line', () => {
@@ -63,7 +42,7 @@ describe('prepareStamps', () => {
     expect(byTop.map((s) => s.top)).toEqual([0, 100, 240]);
     expect(byLine.map((s) => s.line)).toEqual([1, 3, 5]);
     // The lookups now agree with the array each needs.
-    expect(lineAtOffset(byTop, 240)).toBe(1);
+    expect(spanAtOffset(byTop, 240).line).toBe(1);
     expect(topForLine(byLine, 3)).toBe(0);
   });
   it('dedupes nested blocks to the outer (smallest top)', () => {
@@ -74,5 +53,41 @@ describe('prepareStamps', () => {
     const { byLine } = prepareStamps(raw);
     expect(byLine.map((s) => s.line)).toEqual([7]);
     expect(byLine.map((s) => s.top)).toEqual([120]);
+  });
+});
+
+describe('spanAtOffset', () => {
+  // Fractional position for the preview -> editor direction: which block
+  // the offset is in, the next block's line, and how far through the block.
+  it('returns the block, the next block, and the fraction through it', () => {
+    expect(spanAtOffset(stamps, 0)).toEqual({ line: 1, nextLine: 5, frac: 0 });
+    expect(spanAtOffset(stamps, 50)).toEqual({ line: 1, nextLine: 5, frac: 0.5 });
+    expect(spanAtOffset(stamps, 99)).toEqual({ line: 1, nextLine: 5, frac: 0.99 });
+    expect(spanAtOffset(stamps, 100)).toEqual({ line: 5, nextLine: 9, frac: 0 });
+    expect(spanAtOffset(stamps, 170)).toEqual({ line: 5, nextLine: 9, frac: 0.5 });
+  });
+  it('clamps inside the last block: no next span to interpolate into', () => {
+    expect(spanAtOffset(stamps, 240)).toEqual({ line: 9, nextLine: null, frac: 0 });
+    expect(spanAtOffset(stamps, 1000)).toEqual({ line: 9, nextLine: null, frac: 0 });
+  });
+  it('handles negative offsets and empty stamps', () => {
+    expect(spanAtOffset(stamps, -10)).toEqual({ line: 1, nextLine: 5, frac: 0 });
+    expect(spanAtOffset([], 10)).toEqual({ line: 1, nextLine: null, frac: 0 });
+  });
+});
+
+describe('spanForLine', () => {
+  // Block containing a source line for the editor -> preview direction.
+  it('finds the containing block and the next block', () => {
+    expect(spanForLine(stamps, 1)).toEqual({ line: 1, nextLine: 5 });
+    expect(spanForLine(stamps, 3)).toEqual({ line: 1, nextLine: 5 });
+    expect(spanForLine(stamps, 5)).toEqual({ line: 5, nextLine: 9 });
+    expect(spanForLine(stamps, 8)).toEqual({ line: 5, nextLine: 9 });
+    expect(spanForLine(stamps, 9)).toEqual({ line: 9, nextLine: null });
+    expect(spanForLine(stamps, 999)).toEqual({ line: 9, nextLine: null });
+  });
+  it('handles line 0 and empty stamps', () => {
+    expect(spanForLine(stamps, 0)).toEqual({ line: 1, nextLine: 5 });
+    expect(spanForLine([], 3)).toEqual({ line: 1, nextLine: null });
   });
 });
