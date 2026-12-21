@@ -74,6 +74,22 @@ describe('spanAtOffset', () => {
     expect(spanAtOffset(stamps, -10)).toEqual({ line: 1, nextLine: 5, frac: 0 });
     expect(spanAtOffset([], 10)).toEqual({ line: 1, nextLine: null, frac: 0 });
   });
+  it('tolerates byTop entries sharing a source line (nested blocks)', () => {
+    // byTop is not deduped: a blockquote and its inner p both carry line 7.
+    // Between their tops the span is degenerate; the next real block follows.
+    const nested: LineStamp[] = [
+      { line: 1, top: 0 },
+      { line: 7, top: 120 },
+      { line: 7, top: 132 },
+      { line: 9, top: 240 },
+    ];
+    const span = spanAtOffset(nested, 125);
+    expect(span.line).toBe(7);
+    expect(span.nextLine).toBe(7); // the inner p, same source line
+    expect(span.frac).toBeCloseTo(5 / 12, 10);
+    // The duplicate span collapses in the editor lerp (getTopForLineNumber(7)
+    // - getTopForLineNumber(7) = 0), so the effective fraction is 0.
+  });
 });
 
 describe('spanForLine', () => {

@@ -328,10 +328,15 @@
     const top = ed.getScrollTop();
     const bottom = top + ed.getLayoutInfo().height;
     editorProgrammatic = true;
-    // IfOutsideViewport semantics as before: never move when on screen.
-    // Instant (setScrollTop), never animated: an animated programmatic
-    // scroll outlives the GUARD_MS window and its trailing scroll events
-    // would look like user scrolling and yank the pane being scrolled.
+    // Move only when the target is off screen. This deliberately departs
+    // from the old revealRangeNearTopIfOutsideViewport semantics: the check
+    // is point-based (not whole-line box) and an off-screen target lands
+    // flush at the viewport top rather than ~20% down, because a gap here
+    // would be re-mapped on the next editor-originated sync and reintroduce
+    // the small reverse-sync jump this code exists to prevent. Instant
+    // (setScrollTop), never animated: an animated programmatic scroll
+    // outlives the GUARD_MS window and its trailing scroll events would
+    // look like user scrolling and yank the pane the user is scrolling.
     if (y < top || y > bottom) ed.setScrollTop(y);
     activeLine = headingAtOrBefore(line);
     setTimeout(() => { editorProgrammatic = false; }, GUARD_MS);
