@@ -5,7 +5,7 @@
   import type { TabModel } from '../tabs/TabModel.svelte';
   import './preview-bridge.css';
   import { lineAtOffset, topForLine, prepareStamps, type LineStamp } from '../sync/sync';
-  import { Range } from 'monaco-editor';
+  import * as monaco from 'monaco-editor';
   import Lightbox from './Lightbox.svelte';
   import Toc from './Toc.svelte';
   import EditorToolbar from './EditorToolbar.svelte';
@@ -305,8 +305,14 @@
     refreshStamps();
     const line = lineAtOffset(byTop, previewEl.scrollTop);
     editorProgrammatic = true;
-    // Reveal near the top only if the line is not already visible.
-    model.editor.revealRangeNearTopIfOutsideViewport(new Range(line, 1, line, 1));
+    // Reveal near the top only if the line is not already visible. Immediate,
+    // never Smooth: an animated reveal runs ~125ms, longer than the GUARD_MS
+    // window, so its trailing scroll events would look like user scrolling
+    // and trigger a reverse sync that yanks the pane the user is scrolling.
+    model.editor.revealRangeNearTopIfOutsideViewport(
+      new monaco.Range(line, 1, line, 1),
+      monaco.editor.ScrollType.Immediate,
+    );
     activeLine = headingAtOrBefore(line);
     setTimeout(() => { editorProgrammatic = false; }, GUARD_MS);
   }
