@@ -5,6 +5,8 @@
   import type { TabModel } from '../tabs/TabModel.svelte';
   import './preview-bridge.css';
   import { flipTaskLine } from '../preview/taskFlip';
+  import { lineDiff } from '../editor/lineDiff';
+  import type * as monaco from 'monaco-editor';
   import { topForLine, prepareStamps, spanAtOffset, spanForLine, type LineStamp } from '../sync/sync';
   import Lightbox from './Lightbox.svelte';
   import Toc from './Toc.svelte';
@@ -407,6 +409,43 @@
     e.preventDefault();
     onZoomBy(e.deltaY < 0 ? 0.1 : -0.1);
   }
+
+  // --- change markers ---
+  // Gutter bars for lines added/changed since the last explicit save. The
+  // diff is debounced off the content-change path; the baseline moves only
+  // on load/reload/checkpoint, which re-runs this effect and recomputes
+  // (usually to nothing, i.e. bars cleared).
+  let markerTimer: ReturnType<typeof setTimeout> | undefined;
+  const MARKER_DEBOUNCE = 300;
+  let markerDecorations: monaco.editor.IEditorDecorationsCollection | undefined;
+  $effect(() => {
+    void model.content;
+    void model.markerBaseline;
+    clearTimeout(markerTimer);
+    markerTimer = setTimeout(() => {
+      if (!model.editor) return;
+      const statuses = lineDiff(model.markerBaseline.split('\n'), model.content.split('\n'));
+      const decorations: {
+        range: monaco.IRange; options: { marginClassName: string; isWholeLine: true };
+      }[] = [];
+      statuses.forEach((s, i) => {
+        if (!s) return;
+        decorations.push({
+          range: { startLineNumber: i + 1, startColumn: 1, endLineNumber: i + 1, endColumn: 1 },
+          options: { marginClassName: s === 'added' ? 'db-line-added' : 'db-line-changed', isWholeLine: true },
+        });
+      });
+      if (!markerDecorations) markerDecorations = model.editor.createDecorationsCollection();
+      markerDecorations!.set(decorations);
+    }, MARKER_DEBOUNCE);
+  });
+  $effect(() => {
+    return () => {
+      clearTimeout(markerTimer);
+      markerDecorations?.clear();
+      markerDecorations = undefined;
+    };
+  });
 
   // --- split divider ---
   // The rendered share is clamped so a hand-edited session file can never
