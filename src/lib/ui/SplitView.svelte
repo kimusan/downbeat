@@ -4,6 +4,7 @@
   import { setEditorTheme, type EditorTheme } from '../editor/monacoSetup';
   import type { TabModel } from '../tabs/TabModel.svelte';
   import './preview-bridge.css';
+  import { flipTaskLine } from '../preview/taskFlip';
   import { topForLine, prepareStamps, spanAtOffset, spanForLine, type LineStamp } from '../sync/sync';
   import Lightbox from './Lightbox.svelte';
   import Toc from './Toc.svelte';
@@ -355,6 +356,16 @@
   }
 
   function onPreviewClick(e: MouseEvent) {
+    // Task checkbox: flip the marker on the exact source line. preventDefault
+    // stops the native toggle so ours (with undo and dirty tracking) wins.
+    const cb = e.target as HTMLElement | null;
+    if (cb instanceof HTMLInputElement && cb.type === 'checkbox') {
+      e.preventDefault();
+      const li = cb.closest('li[data-task-line]');
+      const lineNo = Number(li?.getAttribute('data-task-line'));
+      if (li && Number.isFinite(lineNo) && lineNo > 0) flipTaskAt(lineNo);
+      return;
+    }
     const a = (e.target as HTMLElement | null)?.closest?.('a[data-wikilink]');
     if (a instanceof HTMLAnchorElement) {
       e.preventDefault();
@@ -364,6 +375,31 @@
     }
     const el = (e.target as HTMLElement | null)?.closest?.('img');
     if (el && el instanceof HTMLImageElement && el.src) lightboxSrc = el.src;
+  }
+
+  // Apply a task-marker flip to one 1-based source line. Through the Monaco
+  // model when an editor exists (undo, dirty tracking, the content-change
+  // pipeline re-render the preview); direct content mutation in preview-only
+  // view, where no editor is mounted.
+  function flipTaskAt(lineNo: number): void {
+    const lines = model.content.split('\n');
+    const next = flipTaskLine(lines[lineNo - 1] ?? '');
+    if (next === null) return;
+    lines[lineNo - 1] = next;
+    const text = lines.join('\n');
+    if (model.editor) {
+      model.editor.executeEdits('db-task-flip', [{
+        range: {
+          startLineNumber: lineNo,
+          startColumn: 1,
+          endLineNumber: lineNo,
+          endColumn: (model.content.split('\n')[lineNo - 1]?.length ?? 0) + 1,
+        },
+        text: next,
+      }]);
+      return;
+    }
+    model.content = text;
   }
 
   function onPreviewWheel(e: WheelEvent) {
