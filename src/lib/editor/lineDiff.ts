@@ -70,6 +70,9 @@ export function lineDiff(baseline: string[], current: string[]): LineStatus[] {
       j++;
     }
   }
+  // Walk ends with i == n: any remaining current lines [j, m) are a
+  // trailing added run the loop never entered; give flushRun its start.
+  if (j < m && unmatchedCStart < 0) unmatchedCStart = j;
   flushRun(m);
   return result;
 }

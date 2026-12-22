@@ -16,6 +16,16 @@ test('a pure insert is added', () => {
   expect(r).toEqual([null, 'added', null]);
 });
 
+test('a trailing addition after a middle change is marked added', () => {
+  const r = lineDiff(['a', 'b', 'c'], ['a', 'B', 'c', 'new']);
+  expect(r).toEqual([null, 'changed', null, 'added']);
+});
+
+test('trailing additions after a changed first line are all added', () => {
+  const r = lineDiff(['a', 'b'], ['A', 'b', 'x', 'y']);
+  expect(r).toEqual(['changed', null, 'added', 'added']);
+});
+
 test('one line edited into two is one changed plus one added', () => {
   const r = lineDiff(['a', 'b', 'c'], ['a', 'B1', 'B2', 'c']);
   expect(r).toEqual([null, 'changed', 'added', null]);
