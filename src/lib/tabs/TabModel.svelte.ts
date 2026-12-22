@@ -9,6 +9,11 @@ export class TabModel {
   path = $state<string | null>(null);
   content = $state('');
   savedContent = $state('');
+  // Diff baseline for gutter change markers: swapped on loads, reloads, and
+  // explicit saves (checkpoint), never by typing or autosave, so markers read
+  // as "changed since my last save". Distinct from savedContent, which the
+  // dirty flag derives from and which autosave also swaps.
+  markerBaseline = $state('');
   view = $state<ViewMode>('split');
   ratio = $state(0.5);
   cursor = $state({ line: 1, col: 1 });
@@ -25,6 +30,13 @@ export class TabModel {
     const c = opts.content ?? '';
     this.content = c;
     this.savedContent = c;
+    this.markerBaseline = c;
+  }
+
+  // An explicit save: the change-marker baseline catches up to what is now
+  // on disk, clearing the gutter markers.
+  checkpoint(): void {
+    this.markerBaseline = this.content;
   }
 
   ensureEditor(): void {
@@ -49,6 +61,7 @@ export class TabModel {
     if (this.editor && this.editor.getValue() !== v) this.editor.setValue(v);
     this.content = v;
     this.savedContent = v;
+    this.markerBaseline = v;
   }
 
   // Apply a value the user has accepted from disk: clears the dirty state
@@ -57,6 +70,7 @@ export class TabModel {
     if (this.editor && this.editor.getValue() !== v) this.editor.setValue(v);
     this.content = v;
     this.savedContent = v;
+    this.markerBaseline = v;
     this.isExternal = false;
   }
 

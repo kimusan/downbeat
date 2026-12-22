@@ -100,3 +100,23 @@ test('reload applies an external value, clears dirty and isExternal', async () =
   expect(tab.dirty).toBe(false);
   expect(tab.isExternal).toBe(false);
 });
+
+test('marker baseline follows loads and reloads, and only checkpoint moves it forward', async () => {
+  const store = makeStore(async () => 'original');
+  const tab = await store.open('a.md');
+  expect(tab.markerBaseline).toBe('original');
+  tab.content = 'my edit';
+  expect(tab.markerBaseline).toBe('original'); // typing never moves the baseline
+  tab.checkpoint(); // explicit save
+  expect(tab.markerBaseline).toBe('my edit');
+  tab.content = 'more';
+  tab.reload('from-disk'); // user-accepted reload resets it
+  expect(tab.markerBaseline).toBe('from-disk');
+});
+
+test('setContent on a clean tab resets the marker baseline', async () => {
+  const store = makeStore(async () => 'original');
+  const tab = await store.open('a.md');
+  tab.setContent('external');
+  expect(tab.markerBaseline).toBe('external');
+});
