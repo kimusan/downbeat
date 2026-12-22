@@ -449,7 +449,12 @@
           return;
         }
         void readFile(e.payload.path)
-          .then((fresh) => tab.setContent(fresh))
+          .then((fresh) => {
+            // Identical content is our own write coming back around (autosave
+            // triggers the watcher): reloading would reset the marker baseline
+            // and replace the editor value under the user for nothing.
+            if (fresh !== tab.content) tab.setContent(fresh);
+          })
           .catch(() => {});
       })
       .then((u) => { if (active) unlisten = u; });
