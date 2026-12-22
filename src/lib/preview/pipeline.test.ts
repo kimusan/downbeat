@@ -35,6 +35,25 @@ describe('renderMarkdown', () => {
     expect(html).toContain('type="checkbox"');
   });
 
+  it('stamps task list items with their source line and enables the checkbox', async () => {
+    const html = await renderMarkdown('- [ ] todo\n- [x] done', { theme: 'light' });
+    expect(html).toContain('data-task-line="1"');
+    expect(html).toContain('data-task-line="2"');
+    // enabled for click routing: no disabled attribute on the inputs
+    expect(html).not.toContain('disabled');
+  });
+
+  it('stamps nested task items with their own lines', async () => {
+    const html = await renderMarkdown('- [ ] outer\n  - [ ] inner', { theme: 'light' });
+    expect(html).toContain('data-task-line="1"');
+    expect(html).toContain('data-task-line="2"');
+  });
+
+  it('does not stamp plain list items', async () => {
+    const html = await renderMarkdown('- one\n- two', { theme: 'light' });
+    expect(html).not.toContain('data-task-line');
+  });
+
   it('renders strikethrough (GFM)', async () => {
     const html = await renderMarkdown('~~gone~~', { theme: 'light' });
     expect(html).toContain('<del>gone</del>');

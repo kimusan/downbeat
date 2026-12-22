@@ -4,6 +4,9 @@
   import { setEditorTheme, type EditorTheme } from '../editor/monacoSetup';
   import type { TabModel } from '../tabs/TabModel.svelte';
   import './preview-bridge.css';
+  import { flipTaskLine } from '../preview/taskFlip';
+  import { lineDiff } from '../editor/lineDiff';
+  import type * as monaco from 'monaco-editor';
   import { topForLine, prepareStamps, spanAtOffset, spanForLine, type LineStamp } from '../sync/sync';
   import Lightbox from './Lightbox.svelte';
   import Toc from './Toc.svelte';
@@ -355,6 +358,16 @@
   }
 
   function onPreviewClick(e: MouseEvent) {
+    // Task checkbox: flip the marker on the exact source line. preventDefault
+    // stops the native toggle so ours (with undo and dirty tracking) wins.
+    const cb = e.target as HTMLElement | null;
+    if (cb instanceof HTMLInputElement && cb.type === 'checkbox') {
+      e.preventDefault();
+      const li = cb.closest('li[data-task-line]');
+      const lineNo = Number(li?.getAttribute('data-task-line'));
+      if (li && Number.isFinite(lineNo) && lineNo > 0) flipTaskAt(lineNo);
+      return;
+    }
     const a = (e.target as HTMLElement | null)?.closest?.('a[data-wikilink]');
     if (a instanceof HTMLAnchorElement) {
       e.preventDefault();
@@ -366,11 +379,84 @@
     if (el && el instanceof HTMLImageElement && el.src) lightboxSrc = el.src;
   }
 
+  // Apply a task-marker flip to one 1-based source line. Through the Monaco
+  // model when an editor exists (undo, dirty tracking, the content-change
+  // pipeline re-render the preview); direct content mutation in preview-only
+  // view, where no editor is mounted.
+  function flipTaskAt(lineNo: number): void {
+    const old = model.content.split('\n')[lineNo - 1] ?? '';
+    const next = flipTaskLine(old);
+    if (next === null) return;
+    if (model.editor) {
+      model.editor.executeEdits('db-task-flip', [{
+        range: {
+          startLineNumber: lineNo,
+          startColumn: 1,
+          endLineNumber: lineNo,
+          endColumn: model.editor.getModel()?.getLineMaxColumn(lineNo) ?? old.length + 1,
+        },
+        text: next,
+      }]);
+      return;
+    }
+    const lines = model.content.split('\n');
+    lines[lineNo - 1] = next;
+    model.content = lines.join('\n');
+  }
+
   function onPreviewWheel(e: WheelEvent) {
     if (!(e.ctrlKey || e.metaKey)) return;
     e.preventDefault();
     onZoomBy(e.deltaY < 0 ? 0.1 : -0.1);
   }
+
+  // --- change markers ---
+  // Gutter bars for lines added/changed since the last explicit save. The
+  // diff is debounced off the content-change path; the baseline moves only
+  // on load/reload/checkpoint, which re-runs this effect and recomputes
+  // (usually to nothing, i.e. bars cleared).
+  let markerTimer: ReturnType<typeof setTimeout> | undefined;
+  const MARKER_DEBOUNCE = 300;
+  let markerDecorations: monaco.editor.IEditorDecorationsCollection | undefined;
+  // The collection is bound to one editor instance: set() after that editor
+  // is disposed (tab switch calls detach(), ensureEditor() makes a new one)
+  // silently no-ops in Monaco 0.57 (changeDecorations returns early when
+  // _modelData is gone), killing markers for every tab until unmount.
+  // Track the owning editor and recreate the collection when it changes.
+  let markerDecorationsEditor: monaco.editor.IStandaloneCodeEditor | null = null;
+  $effect(() => {
+    void model.content;
+    void model.markerBaseline;
+    clearTimeout(markerTimer);
+    markerTimer = setTimeout(() => {
+      if (!model.editor) return;
+      const statuses = lineDiff(model.markerBaseline.split('\n'), model.content.split('\n'));
+      const decorations: {
+        range: monaco.IRange; options: { marginClassName: string; isWholeLine: true };
+      }[] = [];
+      statuses.forEach((s, i) => {
+        if (!s) return;
+        decorations.push({
+          range: { startLineNumber: i + 1, startColumn: 1, endLineNumber: i + 1, endColumn: 1 },
+          options: { marginClassName: s === 'added' ? 'db-line-added' : 'db-line-changed', isWholeLine: true },
+        });
+      });
+      if (!markerDecorations || markerDecorationsEditor !== model.editor) {
+        markerDecorations?.clear();
+        markerDecorationsEditor = model.editor;
+        markerDecorations = model.editor.createDecorationsCollection();
+      }
+      markerDecorations!.set(decorations);
+    }, MARKER_DEBOUNCE);
+  });
+  $effect(() => {
+    return () => {
+      clearTimeout(markerTimer);
+      markerDecorations?.clear();
+      markerDecorations = undefined;
+      markerDecorationsEditor = null;
+    };
+  });
 
   // --- split divider ---
   // The rendered share is clamped so a hand-edited session file can never

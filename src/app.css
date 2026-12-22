@@ -81,3 +81,9 @@ html[data-theme='dark'] {
 /* Zen mode hides all chrome except the content. */
 html[data-zen='true'] #app > :is(.titlebar, .error-bar) { display: none; }
 html[data-zen='true'] .status { display: none; }
+
+/* Change markers: thin gutter bar next to the line number (green = added
+   since the last explicit save, amber = changed). Painted only in the 3px
+   strip at the left of the margin decoration element. */
+.monaco-editor .db-line-added { background: linear-gradient(to right, #3fb950 0 3px, transparent 3px); }
+.monaco-editor .db-line-changed { background: linear-gradient(to right, #d29922 0 3px, transparent 3px); }

@@ -285,7 +285,7 @@
     if (!settings.autosave) return;
     const t = setInterval(() => {
       const tab = store.active;
-      if (tab?.dirty && tab.path) void doSave();
+      if (tab?.dirty && tab.path) void doSave({ explicit: false });
     }, 20000);
     return () => clearInterval(t);
   });
@@ -435,15 +435,25 @@
         if (!tab) return;
         if (tab.dirty) {
           void (async () => {
-            const reload = await ask(
-              `${tab.path} changed on disk. Reload and discard your edits?`,
-              { kind: 'warning', okLabel: 'Reload', cancelLabel: 'Keep edits' },
-            );
-            if (reload) {
-              const fresh = await readFile(e.payload.path);
-              tab.reload(fresh);
-            } else {
-              tab.isExternal = true;
+            // Read first: if disk matches our own last write (autosave
+            // racing the watcher while the user typed), it is not an
+            // external change and the reload prompt must not appear.
+            let fresh: string;
+            try {
+              fresh = await readFile(e.payload.path);
+            } catch {
+              return;
+            }
+            if (fresh !== tab.savedContent) {
+              const reload = await ask(
+                `${tab.path} changed on disk. Reload and discard your edits?`,
+                { kind: 'warning', okLabel: 'Reload', cancelLabel: 'Keep edits' },
+              );
+              if (reload) {
+                tab.reload(fresh);
+              } else {
+                tab.isExternal = true;
+              }
             }
           })();
           return;
@@ -530,7 +540,10 @@
       void watch(picked);
     } catch (e) { error = String(e); }
   }
-  async function doSave() {
+  // Save to the tab's path. Explicit saves (Ctrl+S, save-all) also checkpoint
+  // the change-marker baseline, clearing gutter markers; the autosave timer
+  // calls with explicit:false so markers survive automatic writes.
+  async function doSave(opts: { explicit?: boolean } = {}) {
     const tab = store.active;
     if (!tab) return;
     error = '';
@@ -538,6 +551,7 @@
     try {
       await writeFile(tab.path, tab.content);
       tab.savedContent = tab.content;
+      if (opts.explicit !== false) tab.checkpoint();
       await noteRecent(tab.path);
       scheduleSessionSave();
     } catch (e) { error = String(e); }
@@ -552,6 +566,7 @@
       await writeFile(picked, tab.content);
       tab.path = picked;
       tab.savedContent = tab.content;
+      tab.checkpoint();
       await noteRecent(picked);
       scheduleSessionSave();
       void watch(picked);
@@ -609,7 +624,11 @@
     if (e.key === 'Escape' && zen) { zen = false; return; }
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
       e.preventDefault();
+      // Clean tab with a path still saves: with autosave on, the file is
+      // current but the change-marker baseline lags, and Ctrl+S is the only
+      // checkpoint gesture. The write is idempotent.
       if (dirty) (path ? doSave() : doSaveAs());
+      else if (path) doSave();
     }
     if (e.ctrlKey || e.metaKey) {
       if (e.key === 'n') { e.preventDefault(); store.newUntitled(); }
