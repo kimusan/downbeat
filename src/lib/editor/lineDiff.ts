@@ -28,8 +28,19 @@ export function lineDiff(baseline: string[], current: string[]): LineStatus[] {
     return result;
   }
 
-  // LCS over the middle region. dp[i][j] = LCS length of midB[i:], midC[j:].
   const n = midB.length, m = midC.length;
+  // Guard against pathological memory: a full-document rewrite (paste-over)
+  // would build n*m DP cells. Above the cap, fall back to positional pairing
+  // — every aligned pair is 'changed', leftovers 'added' — which is the
+  // same classification a rewrite warrants anyway.
+  if (n * m > 4_000_000) {
+    const pairs = Math.min(n, m);
+    for (let k = 0; k < pairs; k++) result[lo + k] = 'changed';
+    for (let k = pairs; k < m; k++) result[lo + k] = 'added';
+    return result;
+  }
+
+  // LCS over the middle region. dp[i][j] = LCS length of midB[i:], midC[j:].
   const dp: number[][] = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m - 1; j >= 0; j--) {

@@ -435,26 +435,31 @@
         if (!tab) return;
         if (tab.dirty) {
           void (async () => {
-            const reload = await ask(
-              `${tab.path} changed on disk. Reload and discard your edits?`,
-              { kind: 'warning', okLabel: 'Reload', cancelLabel: 'Keep edits' },
-            );
-            if (reload) {
-              const fresh = await readFile(e.payload.path);
-              tab.reload(fresh);
-            } else {
-              tab.isExternal = true;
+            // Read first: if disk matches our own last write (autosave
+            // racing the watcher while the user typed), it is not an
+            // external change and the reload prompt must not appear.
+            let fresh: string;
+            try {
+              fresh = await readFile(e.payload.path);
+            } catch {
+              return;
+            }
+            if (fresh !== tab.savedContent) {
+              const reload = await ask(
+                `${tab.path} changed on disk. Reload and discard your edits?`,
+                { kind: 'warning', okLabel: 'Reload', cancelLabel: 'Keep edits' },
+              );
+              if (reload) {
+                tab.reload(fresh);
+              } else {
+                tab.isExternal = true;
+              }
             }
           })();
           return;
         }
         void readFile(e.payload.path)
-          .then((fresh) => {
-            // Identical content is our own write coming back around (autosave
-            // triggers the watcher): reloading would reset the marker baseline
-            // and replace the editor value under the user for nothing.
-            if (fresh !== tab.content) tab.setContent(fresh);
-          })
+          .then((fresh) => tab.setContent(fresh))
           .catch(() => {});
       })
       .then((u) => { if (active) unlisten = u; });
@@ -619,7 +624,11 @@
     if (e.key === 'Escape' && zen) { zen = false; return; }
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
       e.preventDefault();
+      // Clean tab with a path still saves: with autosave on, the file is
+      // current but the change-marker baseline lags, and Ctrl+S is the only
+      // checkpoint gesture. The write is idempotent.
       if (dirty) (path ? doSave() : doSaveAs());
+      else if (path) doSave();
     }
     if (e.ctrlKey || e.metaKey) {
       if (e.key === 'n') { e.preventDefault(); store.newUntitled(); }

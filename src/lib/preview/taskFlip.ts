@@ -1,5 +1,6 @@
-// GFM task marker on a list-item line: the list prefix plus the bracket.
-const TASK = /^(\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]/;
+// GFM task marker on a list-item line: optional blockquote markers, the
+// list prefix, then the bracket.
+const TASK = /^(\s*(?:>\s?)*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]/;
 
 // Flip the task marker on one source line: [ ] -> [x], [x]/[X] -> [ ].
 // Returns the new line, or null when the line is not a task item (the

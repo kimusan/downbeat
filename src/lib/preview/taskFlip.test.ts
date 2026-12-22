@@ -12,6 +12,11 @@ test('flips uppercase X and ordered-list tasks, preserving the prefix', () => {
   expect(flipTaskLine('  - [ ] indented')).toBe('  - [x] indented');
 });
 
+test('flips a task inside a blockquote, preserving the quote marker', () => {
+  expect(flipTaskLine('> - [ ] quoted')).toBe('> - [x] quoted');
+  expect(flipTaskLine('> > 1. [x] nested quote')).toBe('> > 1. [ ] nested quote');
+});
+
 test('returns null for lines that are not task items', () => {
   expect(flipTaskLine('plain text')).toBeNull();
   expect(flipTaskLine('- not a task')).toBeNull();

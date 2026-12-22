@@ -16,6 +16,20 @@ test('a pure insert is added', () => {
   expect(r).toEqual([null, 'added', null]);
 });
 
+test('a huge rewrite skips LCS and pairs positionally', () => {
+  const base = Array.from({ length: 3000 }, (_, i) => `old ${i}`);
+  const cur = Array.from({ length: 3200 }, (_, i) => `new ${i}`);
+  const r = lineDiff(base, cur);
+  expect(r).toHaveLength(3200);
+  expect(r[0]).toBe('changed');
+  expect(r[2999]).toBe('changed');
+  expect(r[3000]).toBe('added');
+  expect(r[3199]).toBe('added');
+  // and a huge edit that is really all-new content still marks all added
+  const r2 = lineDiff([], cur);
+  expect(r2.every((s) => s === 'added')).toBe(true);
+});
+
 test('a trailing addition after a middle change is marked added', () => {
   const r = lineDiff(['a', 'b', 'c'], ['a', 'B', 'c', 'new']);
   expect(r).toEqual([null, 'changed', null, 'added']);
